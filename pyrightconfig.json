@@ -1,0 +1,16 @@
+{
+  "exclude": ["**/node_modules", "**/__pycache__", "**/.*", "frontend"],
+  "executionEnvironments": [
+    {
+      "root": "services/mcp-server",
+      "extraPaths": [
+        "services/mcp-server/src",
+        "services/mcp-server/.venv/Lib/site-packages"
+      ]
+    },
+    {
+      "root": "services/ecommerce-service",
+      "extraPaths": ["services/ecommerce-service/.venv/Lib/site-packages"]
+    }
+  ]
+}
