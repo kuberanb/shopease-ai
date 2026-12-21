@@ -33,7 +33,7 @@ class ProfileUpdate(RequestModel):
 
 class PasswordChange(RequestModel):
     current_password: str = Field(min_length=1, max_length=128)
-    new_password: AdminPassword = Field(description="At least 12 characters, or 8 for an admin")
+    new_password: AdminPassword = Field(description="At least 8 characters")
 
 
 class UserFilters(PageParams):

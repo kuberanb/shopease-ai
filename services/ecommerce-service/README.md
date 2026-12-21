@@ -25,9 +25,11 @@ You need [uv](https://docs.astral.sh/uv/) and Docker. Run every command from thi
    COOKIE_SECURE=false
    CURRENCY=INR
    SHIPPING_FEE=50.00
-   MEDIA_ROOT=media
+   MEDIA_ROOT=../../frontend/public/media
    MEDIA_BASE_URL=http://localhost:8000/media
    ```
+
+   `MEDIA_ROOT` is where product images are saved: inside the frontend folder, ignored by Git. In `production.env` it stays `media`, the folder of the Docker volume.
 
    Create a secret with this command and paste it after `JWT_SECRET=`:
 
@@ -51,8 +53,22 @@ You need [uv](https://docs.astral.sh/uv/) and Docker. Run every command from thi
 5. Start the API:
 
    ```
-   uv run uvicorn src.main:app --reload
+   uv run uvicorn src.main:app --reload --reload-dir src
    ```
+
+### Demo data (development only)
+
+With the API running, fill the database with categories, products with pictures and, for one customer, addresses, orders in every status and a cart, so you can try the whole shop:
+
+```
+uv run python -m scripts.seed_demo
+```
+
+It makes **no accounts and holds no passwords**. It asks for the email and password of an admin (made with `create_admin`) and of a customer (register one on the website first), and the password is not shown. Press Enter at the customer question to add only the catalog.
+
+It uses the API like a browser does, so stock, totals, status history and payments follow the real rules. The orders are `pending`, `confirmed`, `shipped`, `delivered` and `cancelled`, and two products stay in the cart. Running it again skips what exists. **Never run it against a real shop.**
+
+`--reload-dir src` restarts the API only when code in `src/` changes. Without it, saving a file in `scripts/` also restarts the API, and two saves in a row can print a long `KeyboardInterrupt` error during the restart. The API still works.
 
 Open http://localhost:8000/docs to see and try every endpoint. For endpoints that need a login, send `POST /api/v1/auth/login`, copy the `access_token` from the answer, choose **Authorize** and paste it.
 

@@ -18,7 +18,8 @@ Run everything from `services/ecommerce-service`. Imports start with `src.` and 
 | Start PostgreSQL and Redis | `docker compose up -d --wait` |
 | Apply migrations | `uv run python -m scripts.migrate` |
 | Create an admin | `uv run python -m scripts.create_admin` |
-| Start the API | `uv run uvicorn src.main:app --reload` |
+| Fill a development database with demo data (API must be running; asks for an existing admin and customer login) | `uv run python -m scripts.seed_demo` |
+| Start the API | `uv run uvicorn src.main:app --reload --reload-dir src` |
 | Check code | `uv run ruff check .` |
 | Format code | `uv run ruff format .` |
 | Delete old sessions, once a day | `uv run python -m scripts.clean_sessions` |
@@ -36,10 +37,10 @@ ecommerce-service/
 ├── docker-compose.yml      # PostgreSQL and Redis for local development
 ├── Dockerfile
 ├── migrations/             # 001_..., 002_... plain SQL, applied in order
-├── media/products/         # uploaded images, never committed
 ├── scripts/
 │   ├── migrate.py
 │   ├── create_admin.py     # asks for the password at a prompt
+│   ├── seed_demo.py        # demo data through the running API, asks for logins, development only, safe to repeat
 │   ├── clean_sessions.py
 │   └── clean_media.py
 └── src/
@@ -280,7 +281,7 @@ Every link is one to many: one row of the second table has any number of rows in
 | `is_active` | `BOOLEAN` | default `true`; `false` hides it |
 | `search_vector` | `TSVECTOR` | made by PostgreSQL from name and description |
 
-**`product_images`**: the files are in `media/products/`
+**`product_images`**: the files are in `products/` inside `MEDIA_ROOT`
 
 | Column | Type | Notes |
 |---|---|---|
@@ -499,7 +500,7 @@ if reused:
 | Stored on the server | no | SHA-256 hash only |
 
 - **Register** always creates a `user`. A `role` field in the request is rejected. The first admin comes from `scripts/create_admin.py`.
-- **Passwords** have no symbol rules. A customer's has 12 to 128 characters and must not be on the list in `core/common_passwords.txt`. An admin's has 8 to 128 characters and is not checked against the list. Hash with `PasswordHash.recommended()`.
+- **Passwords** have no symbol rules. They have 8 to 128 characters. A customer's must also not be on the list in `core/common_passwords.txt`, but this check is **temporarily off** (`CHECK_COMMON_PASSWORDS` in `core/security.py`). Turn it on before launch, after adding common passwords of 8 to 11 characters to the list. An admin's is never checked against the list. Hash with `PasswordHash.recommended()`.
 - **Login** returns `access_token` and `expires_in` (seconds), and sets the refresh cookie. It returns the same message for a wrong email and a wrong password. For an unknown email, verify against a fixed dummy hash so both take the same time. Save the new hash when `verify_and_update` returns one.
 - **Access tokens** carry `sub` (user id), `sid` (session id), `iss`, `aud`, `iat` and `exp`. Decode with `algorithms=["HS256"]`, and require all of them. The role is never in the token.
 - **Every protected request** loads the session and user in one query. The session must not be ended or expired, and the user must be active. Logout, deactivation and role changes therefore work immediately.
@@ -580,7 +581,7 @@ Read settings only through `core/config.py` (pydantic-settings). Never use `os.e
 | `CORS_ORIGINS` | `["http://localhost:3000"]` | JSON list of exact origins |
 | `COOKIE_SECURE` | `false` | must be `true` in production |
 | `CURRENCY`, `SHIPPING_FEE` | `INR`, `50.00` | one currency, flat fee |
-| `MEDIA_ROOT`, `MEDIA_BASE_URL` | `media`, `http://localhost:8000/media` | folder, and the public address of images |
+| `MEDIA_ROOT`, `MEDIA_BASE_URL` | `../../frontend/public/media`, `http://localhost:8000/media` | folder, and the public address of images. Development keeps the files in the frontend folder, ignored by Git. In the Docker image the folder is `media` |
 
 - Use `127.0.0.1` in URLs, not `localhost`. See [library behaviour](#library-behaviour-to-know).
 - The compose ports are 5434 and 6380, not the usual 5432 and 6379, so other projects on the same computer can keep those.

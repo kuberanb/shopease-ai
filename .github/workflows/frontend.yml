@@ -1,0 +1,54 @@
+name: frontend
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/frontend.yml"]
+  pull_request:
+    paths: ["frontend/**", ".github/workflows/frontend.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The build needs the settings, but never talks to the API.
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      API_INTERNAL_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_PUBLIC_CURRENCY: INR
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+      - name: Check code
+        run: npm run lint
+      - name: Check types
+        run: npm run typecheck
+      - name: Check format
+        run: npm run format:check
+      - name: Check packages for known problems
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build the website
+        run: npm run build
+
+      - name: Build the image
+        run: >
+          docker build
+          --build-arg NEXT_PUBLIC_API_URL=https://api.example.com
+          --build-arg NEXT_PUBLIC_SITE_URL=https://shop.example.com
+          --build-arg API_INTERNAL_URL=http://api:8000
+          .

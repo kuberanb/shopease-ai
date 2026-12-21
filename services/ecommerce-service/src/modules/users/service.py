@@ -30,11 +30,8 @@ async def update_profile(conn: asyncpg.Connection, user_id: UUID, body: ProfileU
 
 
 async def change_password(pool: asyncpg.Pool, user: LoggedInUser, body: PasswordChange) -> None:
-    if user.role != "admin":
-        if len(body.new_password) < 12:
-            raise InvalidInputError("new_password", "The password needs at least 12 characters")
-        if is_common_password(body.new_password):
-            raise InvalidInputError("new_password", "This password is too common")
+    if user.role != "admin" and is_common_password(body.new_password):
+        raise InvalidInputError("new_password", "This password is too common")
     async with borrow(pool) as conn:
         old_hash = await repository.get_password_hash(conn, user.id)
     valid, _ = await verify_password(body.current_password, old_hash)

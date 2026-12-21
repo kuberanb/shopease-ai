@@ -24,7 +24,7 @@ def _refuse_common_password(password: str) -> str:
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 AdminPassword = Annotated[str, Field(min_length=8, max_length=128)]
 NewPassword = Annotated[
-    str, Field(min_length=12, max_length=128), AfterValidator(_refuse_common_password)
+    str, Field(min_length=8, max_length=128), AfterValidator(_refuse_common_password)
 ]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Phone = Annotated[

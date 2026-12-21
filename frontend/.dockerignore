@@ -1,0 +1,9 @@
+node_modules
+.next
+coverage
+public/media
+.env*
+*.tsbuildinfo
+next-env.d.ts
+README.md
+CLAUDE.md

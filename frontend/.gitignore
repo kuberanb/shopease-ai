@@ -1,0 +1,11 @@
+# The repository's root .gitignore already covers node_modules/, .next/ and .env*.
+next-env.d.ts
+*.tsbuildinfo
+coverage/
+
+# Product images. The API saves them here in development.
+public/media/
+.env
+
+# Written again by every `next dev`
+AGENTS.md

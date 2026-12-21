@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+/*
+ * THE ONLY PLACE WITH DESIGN VALUES.
+ * Every color, font, radius and shadow of the website is defined here, once.
+ * To change the brand color, change the lines below and nothing else.
+ *
+ * `--color-*: initial` switches off Tailwind's own palette, so a class such as `bg-blue-500`
+ * does nothing, and a component can only use the colors below. (ESLint also refuses
+ * values such as `bg-[#fff]`, see eslint.config.mjs.)
+ */
+@theme {
+  --color-*: initial;
+
+  /* Brand: indigo */
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-primary-soft: #eef2ff;
+  --color-primary-foreground: #ffffff; /* text on primary and danger */
+
+  /* Accent: amber. Small highlights only, never text */
+  --color-accent: #fbbf24;
+  --color-accent-foreground: #0f172a;
+
+  /* Surfaces and text: slate */
+  --color-background: #f8fafc; /* the page */
+  --color-surface: #ffffff; /* cards, dialogs, header */
+  --color-muted: #f1f5f9; /* quiet areas, skeletons */
+  --color-foreground: #0f172a;
+  --color-foreground-muted: #475569;
+  --color-border: #e2e8f0; /* cards and lines: decoration only */
+  --color-border-strong: #64748b; /* input fields: must be easy to see */
+  --color-ring: #4f46e5; /* keyboard focus */
+
+  /* Messages and order status, each with a soft background */
+  --color-success: #15803d;
+  --color-success-soft: #f0fdf4;
+  --color-warning: #b45309;
+  --color-warning-soft: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fef2f2;
+
+  /* One font, loaded in app/layout.tsx with next/font */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  /* One radius for controls (buttons, fields) and one for cards */
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.06), 0 1px 3px 0 rgb(15 23 42 / 0.08);
+  --shadow-popover: 0 10px 30px -8px rgb(15 23 42 / 0.25);
+
+  /* The loading bar at the top of the page (components/layout/top-progress.tsx). */
+  --animate-progress: progress 1.1s ease-in-out infinite;
+  @keyframes progress {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(300%);
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  /* Visible focus for keyboard users, in one place. */
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  /* Respect people who turned animations off in their system. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

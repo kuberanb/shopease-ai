@@ -21,6 +21,10 @@ _COMMON_PASSWORDS = frozenset(
     Path(__file__).with_name("common_passwords.txt").read_text(encoding="utf-8").splitlines()
 )
 
+# TODO: temporarily off. Set to True before launch, and first add common passwords of 8 to 11
+# characters to the list, which only has longer ones.
+CHECK_COMMON_PASSWORDS = False
+
 _hasher = PasswordHash.recommended()
 # One check uses about 64 MB, so only a few may run at the same time.
 _hash_slots = asyncio.Semaphore(4)
@@ -29,7 +33,7 @@ _dummy_hash = _hasher.hash(secrets.token_hex(16))
 
 
 def is_common_password(password: str) -> bool:
-    return password.lower() in _COMMON_PASSWORDS
+    return CHECK_COMMON_PASSWORDS and password.lower() in _COMMON_PASSWORDS
 
 
 async def hash_password(password: str) -> str:
