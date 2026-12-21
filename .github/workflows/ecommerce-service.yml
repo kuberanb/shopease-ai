@@ -1,0 +1,35 @@
+name: ecommerce-service
+
+on:
+  push:
+    branches: [main]
+    paths: ["services/ecommerce-service/**", ".github/workflows/ecommerce-service.yml"]
+  pull_request:
+    paths: ["services/ecommerce-service/**", ".github/workflows/ecommerce-service.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: services/ecommerce-service
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.13"
+
+      - name: Install packages
+        run: uv sync --locked
+      - name: Check code
+        run: uv run ruff check .
+      - name: Check format
+        run: uv run ruff format --check .
+
+      - name: Build the image
+        run: docker build .

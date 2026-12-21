@@ -1,0 +1,33 @@
+# PostgreSQL and Redis for local development. Only this computer can connect.
+# The ports are not the usual 5432 and 6379, so other projects can keep using those.
+name: shopease
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: shopease
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: shopease
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "shopease"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:8.10.3-alpine
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres_data:

@@ -1,12 +1,14 @@
-# Environment variables
+# Secrets
 .env
 .env.*
-!.env.example
+*.env
 
 # Python
 .venv/
 __pycache__/
-*.pyc
+*.py[oc]
+*.egg-info/
+build/
 .pytest_cache/
 .ruff_cache/
 
@@ -18,3 +20,8 @@ dist/
 # IDE
 .vscode/
 .idea/
+
+# Logs and system files
+*.log
+.DS_Store
+Thumbs.db

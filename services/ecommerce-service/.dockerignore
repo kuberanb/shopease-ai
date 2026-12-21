@@ -1,0 +1,8 @@
+# Only these files go into the image. Everything else stays out, such as .env and media/.
+*
+!pyproject.toml
+!uv.lock
+!migrations
+!scripts
+!src
+**/__pycache__
