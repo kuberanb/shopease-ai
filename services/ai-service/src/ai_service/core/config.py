@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,6 +31,7 @@ class Settings(BaseSettings):
     rag_database_url: SecretStr
     rag_database_min_pool_size: int = Field(default=2, ge=1)
     rag_database_max_pool_size: int = Field(default=10, ge=1)
+    storage_dir: Path = Path("storage/documents")
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
