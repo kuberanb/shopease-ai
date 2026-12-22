@@ -1,5 +1,10 @@
 {
-  "exclude": ["**/node_modules", "**/__pycache__", "**/.*", "frontend"],
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "**/.*",
+    "frontend"
+  ],
   "executionEnvironments": [
     {
       "root": "services/mcp-server",
@@ -9,8 +14,17 @@
       ]
     },
     {
+      "root": "services/ai-service",
+      "extraPaths": [
+        "services/ai-service/src",
+        "services/ai-service/.venv/Lib/site-packages"
+      ]
+    },
+    {
       "root": "services/ecommerce-service",
-      "extraPaths": ["services/ecommerce-service/.venv/Lib/site-packages"]
+      "extraPaths": [
+        "services/ecommerce-service/.venv/Lib/site-packages"
+      ]
     }
   ]
 }

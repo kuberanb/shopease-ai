@@ -1,0 +1,42 @@
+from functools import lru_cache
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    # OpenAI
+    openai_api_key: SecretStr
+
+    openai_fast_model: str = "gpt-4.1-mini"
+    openai_answer_model: str = "gpt-4.1-mini"
+
+    # Embeddings
+    openai_embedding_model: str = "text-embedding-3-small"
+    openai_embedding_dimensions: int = 1536
+
+    # LLM configuration
+    llm_timeout_seconds: int = Field(default=60, gt=0)
+    llm_max_retries: int = Field(default=2, ge=0)
+
+    # LangSmith
+    langsmith_tracing: bool = False
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = "shopease-agentic-rag"
+
+    # Existing MCP configuration
+    mcp_server_url: str = "http://127.0.0.1:8002/mcp"
+
+    rag_database_url: SecretStr
+    rag_database_min_pool_size: int = Field(default=2, ge=1)
+    rag_database_max_pool_size: int = Field(default=10, ge=1)
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # pyright: ignore[reportCallIssue]  # values come from .env

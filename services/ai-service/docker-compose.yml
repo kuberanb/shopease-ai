@@ -1,0 +1,28 @@
+# pgvector Postgres for the RAG knowledge base. Local development only: only this computer can connect.
+# Port 5435, so it doesn't clash with ecommerce Postgres (5434) or anything on 5432.
+#
+# The password comes from RAG_POSTGRES_PASSWORD in .env (Compose reads the .env next to this file),
+# so no secret lives in this file. POSTGRES_* values only apply when the volume is empty:
+# after changing the password, run `docker compose down -v` (deletes the data) and start again.
+name: shopease-ai
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${RAG_POSTGRES_PASSWORD:?set RAG_POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: shopease_rag
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      # Postgres 18 keeps its data under /var/lib/postgresql/18/, so mount the parent folder.
+      - rag_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "shopease_rag"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  rag_postgres_data:

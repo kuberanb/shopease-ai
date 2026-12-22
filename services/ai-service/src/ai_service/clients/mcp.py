@@ -1,14 +1,14 @@
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
-from ai_service.config import settings
+from ai_service.core.config import get_settings
 
 
 mcp_client = MultiServerMCPClient(
     {
         "ecommerce": {
             "transport": "streamable_http",
-            "url": settings.mcp_server_url,
+            "url": get_settings().mcp_server_url,
         }
     }
 )
