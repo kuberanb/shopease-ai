@@ -73,26 +73,36 @@ async def get_document_chunks(
     return await conn.fetch(query, document_id)
 
 
+
 async def search_similar_chunks(
     conn: asyncpg.Connection,
     query_embedding: list[float],
     *,
     limit: int = 5,
 ) -> list[asyncpg.Record]:
-    # <=> is cosine distance (0 = same direction, 2 = opposite), so
-    # 1 - distance is the cosine similarity. A chunk without an embedding has no
-    # distance at all: skip it instead of returning it with similarity NULL.
+    """Find the most relevant chunks using cosine similarity."""
+
+    if not query_embedding:
+        raise ValueError("Query embedding cannot be empty.")
+
+    if limit < 1 or limit > 100:
+        raise ValueError("Limit must be between 1 and 100.")
+
     query = """
         SELECT
-            id,
-            document_id,
-            chunk_index,
-            content,
-            metadata,
-            1 - (embedding <=> $1) AS similarity
-        FROM chunks
-        WHERE embedding IS NOT NULL
-        ORDER BY embedding <=> $1
+            dc.id,
+            dc.document_id,
+            dc.chunk_index,
+            dc.content,
+            dc.metadata,
+            d.filename,
+            1 - (dc.embedding <=> $1) AS similarity
+        FROM chunks AS dc
+        INNER JOIN documents AS d
+            ON d.id = dc.document_id
+        WHERE d.status = 'completed'
+          AND dc.embedding IS NOT NULL
+        ORDER BY dc.embedding <=> $1
         LIMIT $2
     """
 
@@ -101,7 +111,6 @@ async def search_similar_chunks(
         Vector(query_embedding),
         limit,
     )
-
 
 async def delete_document_chunks(
     conn: asyncpg.Connection,
