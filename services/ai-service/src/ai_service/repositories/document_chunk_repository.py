@@ -1,4 +1,5 @@
 import json
+import re
 from uuid import UUID
 
 import asyncpg
@@ -80,7 +81,7 @@ async def search_similar_chunks(
     *,
     limit: int = 5,
 ) -> list[asyncpg.Record]:
-    """Find the most relevant chunks using cosine similarity."""
+    """Find the chunks closest in meaning to the query (cosine similarity)."""
 
     if not query_embedding:
         raise ValueError("Query embedding cannot be empty.")
@@ -88,21 +89,24 @@ async def search_similar_chunks(
     if limit < 1 or limit > 100:
         raise ValueError("Limit must be between 1 and 100.")
 
+    # <=> is cosine distance: 0 = same meaning, 2 = opposite.
+    # 1 - distance turns it into a similarity, where higher is better.
+    # ORDER BY uses the distance itself (smallest first), the form a
+    # vector (HNSW) index can speed up.
     query = """
         SELECT
-            dc.id,
-            dc.document_id,
-            dc.chunk_index,
-            dc.content,
-            dc.metadata,
+            c.id,
+            c.document_id,
+            c.chunk_index,
+            c.content,
+            c.metadata,
             d.filename,
-            1 - (dc.embedding <=> $1) AS similarity
-        FROM chunks AS dc
-        INNER JOIN documents AS d
-            ON d.id = dc.document_id
+            1 - (c.embedding <=> $1) AS similarity
+        FROM chunks AS c
+        JOIN documents AS d ON d.id = c.document_id
         WHERE d.status = 'completed'
-          AND dc.embedding IS NOT NULL
-        ORDER BY dc.embedding <=> $1
+          AND c.embedding IS NOT NULL
+        ORDER BY c.embedding <=> $1
         LIMIT $2
     """
 
@@ -111,6 +115,54 @@ async def search_similar_chunks(
         Vector(query_embedding),
         limit,
     )
+
+
+async def search_keyword_chunks(
+    conn: asyncpg.Connection,
+    query_text: str,
+    *,
+    limit: int = 20,
+) -> list[asyncpg.Record]:
+    """Find the chunks that share the most words with the query (full-text search)."""
+
+    if limit < 1 or limit > 100:
+        raise ValueError("Limit must be between 1 and 100.")
+
+    # "Is COD available?" -> "Is | COD | available". In a tsquery, | means OR,
+    # so a chunk needs only one of the words to match. Taking only the words
+    # also drops punctuation, which to_tsquery would reject.
+    words = re.findall(r"\w+", query_text)
+
+    if not words:
+        return []
+
+    # to_tsquery turns the words into search terms the same way content_tsv
+    # was built: lowercase, stemmed ("refunds" -> "refund"), stop words such
+    # as "is" removed. @@ is true when a chunk contains at least one term.
+    # ts_rank scores chunks higher when the terms appear more often.
+    query = """
+        SELECT
+            c.id,
+            c.document_id,
+            c.chunk_index,
+            c.content,
+            c.metadata,
+            d.filename,
+            ts_rank(c.content_tsv, to_tsquery('english', $1)) AS keyword_score
+        FROM chunks AS c
+        JOIN documents AS d ON d.id = c.document_id
+        WHERE d.status = 'completed'
+          AND c.content_tsv @@ to_tsquery('english', $1)
+        ORDER BY keyword_score DESC
+        LIMIT $2
+    """
+
+    return await conn.fetch(
+        query,
+        " | ".join(words),
+        limit,
+    )
+
 
 async def delete_document_chunks(
     conn: asyncpg.Connection,

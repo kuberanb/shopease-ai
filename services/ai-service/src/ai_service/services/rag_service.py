@@ -51,7 +51,7 @@ Content:
             "chunk_id": str(chunk["id"]),
             "document_id": str(chunk["document_id"]),
             "filename": chunk["filename"],
-            "similarity": float(chunk["similarity"]),
+            "rrf_score": chunk["rrf_score"],
             "content": chunk["content"],
         }
         for chunk in chunks
