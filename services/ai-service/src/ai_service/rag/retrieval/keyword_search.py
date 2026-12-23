@@ -1,3 +1,5 @@
+from typing import Any
+
 import asyncpg
 
 from ai_service.repositories import document_chunk_repository
@@ -8,6 +10,7 @@ async def keyword_search(
     question: str,
     *,
     limit: int = 20,
+    metadata_filter: dict[str, Any] | None = None,
 ) -> list[asyncpg.Record]:
     """Find the chunks that share the most words with the question.
 
@@ -19,4 +22,5 @@ async def keyword_search(
         conn,
         question,
         limit=limit,
+        metadata_filter=metadata_filter,
     )

@@ -21,6 +21,8 @@ async def register_document(
     content_type: str,
     file_size: int,
     storage_key: str,
+    content_hash: str,
+    doc_type: str | None = None,
 ) -> asyncpg.Record:
     """Register an uploaded document in the database."""
 
@@ -30,6 +32,8 @@ async def register_document(
         content_type=content_type,
         file_size=file_size,
         storage_key=storage_key,
+        content_hash=content_hash,
+        doc_type=doc_type,
     )
 
 
@@ -59,13 +63,21 @@ async def ingest_document(
         if not chunks:
             raise ValueError("Document contains no usable content.")
 
-        # 2. Generate embeddings for all chunks.
+        # 2. Tag every chunk, so retrieval can filter on these keys. The
+        #    loader set source to the stored name (a UUID); use the real one.
+        for chunk in chunks:
+            chunk.metadata["source"] = document["filename"]
+
+            if document["doc_type"]:
+                chunk.metadata["doc_type"] = document["doc_type"]
+
+        # 3. Generate embeddings for all chunks.
         embeddings = await asyncio.to_thread(
             generate_embeddings,
             chunks,
         )
 
-        # 3. Save chunks and mark document as completed.
+        # 4. Save chunks and mark document as completed.
         async with conn.transaction():
             await document_chunk_repository.insert_document_chunks(
                 conn,
@@ -107,6 +119,8 @@ async def upload_and_ingest_document(
     file_size: int,
     storage_key: str,
     file_path: str | Path,
+    content_hash: str,
+    doc_type: str | None = None,
 ) -> asyncpg.Record:
     """Register and process an uploaded document."""
 
@@ -117,6 +131,8 @@ async def upload_and_ingest_document(
         content_type=content_type,
         file_size=file_size,
         storage_key=storage_key,
+        content_hash=content_hash,
+        doc_type=doc_type,
     )
 
     # 2. Process the registered document.

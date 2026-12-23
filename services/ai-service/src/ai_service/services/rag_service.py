@@ -1,3 +1,5 @@
+from typing import Any
+
 import asyncpg
 
 from ai_service.services.answer_service import generate_answer
@@ -7,14 +9,16 @@ from ai_service.services.retrieval_service import retrieve_relevant_chunks
 async def answer_question(
     conn: asyncpg.Connection,
     question: str,
+    *,
+    metadata_filter: dict[str, Any] | None = None,
 ) -> dict:
     """Retrieve relevant context and generate a grounded answer."""
 
-    # 1. Retrieve relevant document chunks.
+    # 1. Retrieve relevant document chunks (top-K comes from settings).
     chunks = await retrieve_relevant_chunks(
         conn,
         question,
-        limit=5,
+        metadata_filter=metadata_filter,
     )
 
     # 2. Handle cases where no relevant chunks are available.

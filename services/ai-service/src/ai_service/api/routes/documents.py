@@ -1,16 +1,27 @@
 
+import hashlib
 import logging
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 
 from ai_service.core.config import get_settings
 from ai_service.core.db import Connection
 from ai_service.core.dependencies import get_db
 from ai_service.repositories import document_repository
 from ai_service.schemas.document import (
+    DocType,
     DocumentListResponse,
     DocumentResponse,
 )
@@ -46,6 +57,7 @@ MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 async def upload_document(
     file: Annotated[UploadFile, File()],
     conn: DbConnection,
+    doc_type: Annotated[DocType | None, Form()] = None,
 ):
     if not file.filename:
         raise HTTPException(
@@ -68,6 +80,9 @@ async def upload_document(
     file_path = storage_dir / stored_filename
 
     file_size = 0
+    # SHA-256 of the file's bytes, built up while it is saved. The same file
+    # gives the same hash, whatever its filename.
+    hasher = hashlib.sha256()
 
     try:
         with file_path.open("wb") as destination:
@@ -81,11 +96,25 @@ async def upload_document(
                     )
 
                 destination.write(content)
+                hasher.update(content)
 
         if file_size == 0:
             raise HTTPException(
                 status_code=400,
                 detail="Uploaded file is empty.",
+            )
+
+        content_hash = hasher.hexdigest()
+
+        existing = await document_repository.get_document_by_content_hash(
+            conn,
+            content_hash,
+        )
+
+        if existing is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"This file was already uploaded as document {existing['id']}.",
             )
 
         document = await upload_and_ingest_document(
@@ -95,11 +124,14 @@ async def upload_document(
             file_size=file_size,
             storage_key=stored_filename,
             file_path=file_path,
+            content_hash=content_hash,
+            doc_type=doc_type,
         )
 
         return {
             "id": str(document["id"]),
             "filename": document["filename"],
+            "doc_type": document["doc_type"],
             "status": document["status"],
             "message": "Document uploaded and processed successfully.",
         }

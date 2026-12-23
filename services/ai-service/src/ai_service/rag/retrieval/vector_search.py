@@ -1,3 +1,5 @@
+from typing import Any
+
 import asyncpg
 
 from ai_service.rag.embeddings.embeddings import get_embedding_model
@@ -9,6 +11,7 @@ async def vector_search(
     question: str,
     *,
     limit: int = 20,
+    metadata_filter: dict[str, Any] | None = None,
 ) -> list[asyncpg.Record]:
     """Find the chunks closest in meaning to the question (cosine similarity)."""
 
@@ -21,4 +24,5 @@ async def vector_search(
         conn,
         query_embedding,
         limit=limit,
+        metadata_filter=metadata_filter,
     )

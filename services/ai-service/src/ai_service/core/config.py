@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     rag_database_min_pool_size: int = Field(default=2, ge=1)
     rag_database_max_pool_size: int = Field(default=10, ge=1)
     storage_dir: Path = Path("storage/documents")
+
+    # Retrieval: vector and keyword search each take retrieval_candidate_limit
+    # chunks, and the reranker keeps the best retrieval_top_k.
+    retrieval_candidate_limit: int = Field(default=20, ge=1, le=100)
+    retrieval_top_k: int = Field(default=5, ge=1, le=100)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

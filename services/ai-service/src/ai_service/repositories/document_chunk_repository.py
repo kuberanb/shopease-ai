@@ -1,5 +1,6 @@
 import json
 import re
+from typing import Any
 from uuid import UUID
 
 import asyncpg
@@ -80,8 +81,13 @@ async def search_similar_chunks(
     query_embedding: list[float],
     *,
     limit: int = 5,
+    metadata_filter: dict[str, Any] | None = None,
 ) -> list[asyncpg.Record]:
-    """Find the chunks closest in meaning to the query (cosine similarity)."""
+    """Find the chunks closest in meaning to the query (cosine similarity).
+
+    metadata_filter keeps only chunks whose metadata has every key and value
+    given, for example {"doc_type": "shipping"}.
+    """
 
     if not query_embedding:
         raise ValueError("Query embedding cannot be empty.")
@@ -93,6 +99,8 @@ async def search_similar_chunks(
     # 1 - distance turns it into a similarity, where higher is better.
     # ORDER BY uses the distance itself (smallest first), the form a
     # vector (HNSW) index can speed up.
+    # @> is JSONB containment: true when metadata has every key and value in
+    # $3. An empty filter, {}, matches every chunk.
     query = """
         SELECT
             c.id,
@@ -106,6 +114,7 @@ async def search_similar_chunks(
         JOIN documents AS d ON d.id = c.document_id
         WHERE d.status = 'completed'
           AND c.embedding IS NOT NULL
+          AND c.metadata @> $3::jsonb
         ORDER BY c.embedding <=> $1
         LIMIT $2
     """
@@ -114,6 +123,7 @@ async def search_similar_chunks(
         query,
         Vector(query_embedding),
         limit,
+        json.dumps(metadata_filter or {}),
     )
 
 
@@ -122,8 +132,12 @@ async def search_keyword_chunks(
     query_text: str,
     *,
     limit: int = 20,
+    metadata_filter: dict[str, Any] | None = None,
 ) -> list[asyncpg.Record]:
-    """Find the chunks that share the most words with the query (full-text search)."""
+    """Find the chunks that share the most words with the query (full-text search).
+
+    metadata_filter works as in search_similar_chunks.
+    """
 
     if limit < 1 or limit > 100:
         raise ValueError("Limit must be between 1 and 100.")
@@ -153,6 +167,7 @@ async def search_keyword_chunks(
         JOIN documents AS d ON d.id = c.document_id
         WHERE d.status = 'completed'
           AND c.content_tsv @@ to_tsquery('english', $1)
+          AND c.metadata @> $3::jsonb
         ORDER BY keyword_score DESC
         LIMIT $2
     """
@@ -161,6 +176,7 @@ async def search_keyword_chunks(
         query,
         " | ".join(words),
         limit,
+        json.dumps(metadata_filter or {}),
     )
 
 
