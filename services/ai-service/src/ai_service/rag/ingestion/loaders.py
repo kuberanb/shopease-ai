@@ -39,5 +39,9 @@ def load_document(file_path: str | Path) -> list[Document]:
     for document in documents:
         document.metadata["source"] = path.name
 
+        if path.suffix.lower() == ".pdf":
+            document.metadata["page_number"] = (
+                document.metadata["page"] + 1
+            )
     return documents
 

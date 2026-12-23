@@ -31,16 +31,21 @@ async def answer_question(
     # 3. Build context from retrieved chunks.
     context_parts = []
 
-    for index, chunk in enumerate(chunks, start=1):
+    for chunk in chunks:
+        page_number = chunk["metadata"].get("page_number")
+
+        source_details = f"Document: {chunk['filename']}"
+
+        if page_number is not None:
+            source_details += f"\nPage: {page_number}"
+
         context_parts.append(
             f"""
-Source {index}
-Document: {chunk["filename"]}
-Content:
-{chunk["content"]}
-"""
-        )
-
+    {source_details}
+    Content:
+    {chunk["content"]}
+    """
+        )  
     context = "\n\n".join(context_parts)
 
     # 4. Generate the answer.
@@ -52,11 +57,12 @@ Content:
     # 5. Prepare source references.
     sources = [
         {
-            "chunk_id": str(chunk["id"]),
-            "document_id": str(chunk["document_id"]),
-            "filename": chunk["filename"],
-            "rrf_score": chunk["rrf_score"],
-            "content": chunk["content"],
+        "chunk_id": str(chunk["id"]),
+        "document_id": str(chunk["document_id"]),
+        "filename": chunk["filename"],
+        "page_number": chunk["metadata"].get("page_number"),
+        # "rrf_score": chunk["rrf_score"],
+        "content": chunk["content"],
         }
         for chunk in chunks
     ]

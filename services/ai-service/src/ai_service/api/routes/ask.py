@@ -1,0 +1,40 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from ai_service.core.db import Connection
+from ai_service.core.dependencies import get_db
+from ai_service.schemas.ask import AskRequest, AskResponse
+from ai_service.services.rag_service import answer_question
+
+
+DbConnection = Annotated[Connection, Depends(get_db)]
+
+router = APIRouter(prefix="/ask", tags=["RAG"])
+
+
+@router.post("", response_model=AskResponse)
+async def ask_question(
+    request: AskRequest,
+    conn: DbConnection,
+):
+    try:
+        metadata_filter = (
+            {"doc_type": request.doc_type}
+            if request.doc_type
+            else None
+        )
+
+        result = await answer_question(
+            conn,
+            request.question,
+            metadata_filter=metadata_filter,
+        )
+
+        return result
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
