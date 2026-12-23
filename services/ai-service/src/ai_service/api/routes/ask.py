@@ -1,12 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from ai_service.core.db import Connection
 from ai_service.core.dependencies import get_db
 from ai_service.schemas.ask import AskRequest, AskResponse
 from ai_service.services.rag_service import answer_question
-
 
 DbConnection = Annotated[Connection, Depends(get_db)]
 
@@ -17,6 +16,7 @@ router = APIRouter(prefix="/ask", tags=["RAG"])
 async def ask_question(
     request: AskRequest,
     conn: DbConnection,
+    app_request: Request,
 ):
     try:
         metadata_filter = (
@@ -26,8 +26,9 @@ async def ask_question(
         )
 
         result = await answer_question(
-            conn,
-            request.question,
+            graph=app_request.app.state.rag_graph,
+            conn=conn,
+            question=request.question,
             metadata_filter=metadata_filter,
         )
 
