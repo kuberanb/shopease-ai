@@ -1,4 +1,6 @@
+
 from typing import Any
+from uuid import UUID
 
 import asyncpg
 
@@ -13,6 +15,7 @@ async def answer_question(
     graph,
     conn: asyncpg.Connection,
     question: str,
+    conversation_id: UUID,
     *,
     metadata_filter: dict[str, Any] | None = None,
 ) -> dict:
@@ -79,6 +82,11 @@ async def answer_question(
     # 2. Execute the LangGraph workflow.
     result = await graph.ainvoke(
         initial_state,
+        config={
+            "configurable": {
+                "thread_id": str(conversation_id),
+            }
+        },
         context=RAGContext(conn=conn),
     )
 

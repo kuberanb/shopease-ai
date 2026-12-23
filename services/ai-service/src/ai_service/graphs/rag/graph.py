@@ -28,8 +28,7 @@ async def retrieve_node(
     )
 
 
-def build_rag_graph():
-
+def build_rag_graph(checkpointer):
     builder = StateGraph(
         RAGState,
         context_schema=RAGContext,
@@ -46,4 +45,4 @@ def build_rag_graph():
     builder.add_edge("build_context", "generate")
     builder.add_edge("generate", END)
 
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)

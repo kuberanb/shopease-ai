@@ -4,21 +4,31 @@ import asyncpg
 from typing import Any
 from ai_service.services.retrieval_service import retrieve_relevant_chunks
 from ai_service.services.answer_service import generate_answer
+from ai_service.services.query_service import rewrite_query
 
-async def analyze_query(state:RAGState)-> dict:
-    """Validate and prepare the user's question."""
+async def analyze_query(state: RAGState) -> dict:
+    """Validate the question and prepare a standalone retrieval query."""
 
-    question = state['question'].strip()
+    question = state["question"].strip()
 
-    return{
-        "question":question
+    if not question:
+        raise ValueError("Question cannot be empty.")
+
+    retrieval_query = await rewrite_query(
+        question=question,
+        chat_history=state["chat_history"],
+    )
+
+    return {
+        "question": question,
+        "retrieval_query": retrieval_query,
     }
 
 
 async def retrieve(state:RAGState,conn:asyncpg.Connection)-> dict[str,Any]:
     """Retrieve relevant document chunks."""
 
-    chunks = await retrieve_relevant_chunks(conn=conn,question=state['question'],metadata_filter=state["metadata_filter"],)
+    chunks = await retrieve_relevant_chunks(conn=conn,question=state["retrieval_query"],metadata_filter=state["metadata_filter"],)
 
     return{
         "chunks":chunks

@@ -1,4 +1,6 @@
+
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -12,8 +14,9 @@ DbConnection = Annotated[Connection, Depends(get_db)]
 router = APIRouter(prefix="/ask", tags=["RAG"])
 
 
-@router.post("", response_model=AskResponse)
+@router.post("/{conversation_id}", response_model=AskResponse)
 async def ask_question(
+    conversation_id: UUID,
     request: AskRequest,
     conn: DbConnection,
     app_request: Request,
@@ -29,6 +32,7 @@ async def ask_question(
             graph=app_request.app.state.rag_graph,
             conn=conn,
             question=request.question,
+            conversation_id=conversation_id,
             metadata_filter=metadata_filter,
         )
 
