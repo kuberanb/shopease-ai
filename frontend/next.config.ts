@@ -1,13 +1,14 @@
 import type { NextConfig } from "next";
 
-// This file cannot import from src/, so it reads the two address settings itself.
+// This file cannot import from src/, so it reads the address settings itself.
 // Every other file gets its settings from src/lib/config.ts.
 const isProduction = process.env.NODE_ENV === "production";
 const apiUrl = new URL(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000");
+const aiApiUrl = new URL(process.env.NEXT_PUBLIC_AI_API_URL ?? "http://localhost:8001");
 
 /**
  * The Content Security Policy. Next.js needs inline scripts, so 'unsafe-inline' stays
- * (see "Known gaps" in CLAUDE.md). Everything else is limited to this site and the API.
+ * (see "Known gaps" in CLAUDE.md). Everything else is limited to this site and the two APIs.
  */
 function contentSecurityPolicy(): string {
   const devScripts = isProduction ? "" : " 'unsafe-eval'";
@@ -17,7 +18,7 @@ function contentSecurityPolicy(): string {
     `script-src 'self' 'unsafe-inline'${devScripts}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${apiUrl.origin}`,
-    `connect-src 'self' ${apiUrl.origin}${devConnect}`,
+    `connect-src 'self' ${apiUrl.origin} ${aiApiUrl.origin}${devConnect}`,
     "font-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

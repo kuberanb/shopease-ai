@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     rag_database_url: SecretStr
     rag_database_min_pool_size: int = Field(default=2, ge=1)
     rag_database_max_pool_size: int = Field(default=10, ge=1)
+
+    # Websites that may call this service from a browser (JSON list in .env).
+    cors_origins: list[str] = ["http://localhost:3000"]
+
     storage_dir: Path = Path("storage/documents")
 
     # Retrieval: vector and keyword search each take retrieval_candidate_limit

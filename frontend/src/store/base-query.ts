@@ -17,6 +17,9 @@ export type RequestArgs = {
   credentials?: RequestCredentials;
   /** No token is sent and a 401 is not refreshed. For register and other open endpoints. */
   public?: boolean;
+  /** Another service than the store API, see `CallOptions`. */
+  baseUrl?: string;
+  plain?: boolean;
 };
 
 type Outcome = { data: unknown } | { error: ApiError };
@@ -37,6 +40,8 @@ export const baseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async (arg
         formData: args.formData,
         headers: args.headers,
         credentials: args.credentials,
+        baseUrl: args.baseUrl,
+        plain: args.plain,
         token,
         signal,
       });

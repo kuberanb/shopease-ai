@@ -13,8 +13,18 @@ import type { ApiError } from "@/types/api";
  * Product   products, for customers and admins
  * Category  categories, for customers and admins
  * User      the user list of admins
+ * Document  the documents of the AI service
  */
-export const TAG_TYPES = ["Me", "Cart", "Address", "Order", "Product", "Category", "User"] as const;
+export const TAG_TYPES = [
+  "Me",
+  "Cart",
+  "Address",
+  "Order",
+  "Product",
+  "Category",
+  "User",
+  "Document",
+] as const;
 
 /** A 403 may mean the role was removed, so the profile is loaded again to find out. */
 const baseQueryWithRoleCheck: BaseQueryFn<RequestArgs, unknown, ApiError> = async (

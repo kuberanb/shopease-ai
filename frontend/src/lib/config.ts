@@ -9,6 +9,9 @@ import { z } from "zod";
  */
 const schema = z.object({
   apiUrl: z.url({ error: "NEXT_PUBLIC_API_URL must be an address such as http://localhost:8000" }),
+  aiApiUrl: z.url({
+    error: "NEXT_PUBLIC_AI_API_URL must be an address such as http://localhost:8001",
+  }),
   siteUrl: z.url({
     error: "NEXT_PUBLIC_SITE_URL must be an address such as http://localhost:3000",
   }),
@@ -19,6 +22,7 @@ const schema = z.object({
 
 const parsed = schema.safeParse({
   apiUrl: process.env.NEXT_PUBLIC_API_URL,
+  aiApiUrl: process.env.NEXT_PUBLIC_AI_API_URL,
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
   currency: process.env.NEXT_PUBLIC_CURRENCY,
 });
@@ -34,6 +38,8 @@ const trimSlash = (value: string): string => value.replace(/\/+$/, "");
 export const config = {
   /** The API address for the browser, such as http://localhost:8000/api/v1 */
   apiBase: `${trimSlash(parsed.data.apiUrl)}/api/v1`,
+  /** The address of the AI service (services/ai-service), also called by the browser. */
+  aiApiBase: `${trimSlash(parsed.data.aiApiUrl)}/api/v1`,
   siteUrl: trimSlash(parsed.data.siteUrl),
   /** Must be the same as CURRENCY of the API. Carts and orders bring their own currency. */
   currency: parsed.data.currency,

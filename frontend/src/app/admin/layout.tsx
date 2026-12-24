@@ -13,6 +13,7 @@ const links: SectionLink[] = [
   { label: "Categories", href: "/admin/categories" },
   { label: "Orders", href: "/admin/orders" },
   { label: "Users", href: "/admin/users" },
+  { label: "Documents", href: "/admin/documents" },
 ];
 
 /**

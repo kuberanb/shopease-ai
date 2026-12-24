@@ -31,6 +31,8 @@ export type CallOptions = {
   signal?: AbortSignal;
   /** The API address. The default is the one for the browser. */
   baseUrl?: string;
+  /** The answer is plain JSON without the envelope, and errors are `{ detail }`: the AI service. */
+  plain?: boolean;
 };
 
 const NETWORK_ERROR: ApiError = {
@@ -104,6 +106,14 @@ export async function callApi<T>(path: string, options: CallOptions = {}): Promi
 
   // An empty or non-JSON answer, such as a gateway error page, becomes null.
   const parsed: unknown = await response.json().catch(() => null);
+  if (options.plain) {
+    if (response.ok) return parsed as T;
+    const detail = (parsed as { detail?: unknown } | null)?.detail;
+    const message = typeof detail === "string" ? detail : null;
+    throw new ApiRequestError(
+      buildError(response, message ? { status: false, message, data: null, error: true } : null),
+    );
+  }
   const envelope = isEnvelope(parsed) ? parsed : null;
   if (!response.ok || !envelope || envelope.error) {
     throw new ApiRequestError(buildError(response, envelope));
