@@ -63,6 +63,7 @@ async def generate(state: RAGState) -> dict:
     answer = await generate_answer(
         question=state["question"],
         context=state["context"],
+        standalone_question=state["retrieval_query"],
     )
 
     return {
