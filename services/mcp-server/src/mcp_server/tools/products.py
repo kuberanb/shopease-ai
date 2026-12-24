@@ -1,4 +1,7 @@
+from typing import Annotated
+
 from mcp.server.mcpserver import MCPServer
+from pydantic import Field
 
 from mcp_server.clients.ecommerce import ecommerce_client
 
@@ -7,7 +10,7 @@ def register_product_tools(mcp: MCPServer) -> None:
 
     @mcp.tool()
     async def search_products(
-        query: str,
+        query: Annotated[str, Field(max_length=100)],
         limit: int = 5,
     ) -> dict:
         """Search the store's product catalog by keyword.

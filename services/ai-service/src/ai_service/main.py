@@ -1,7 +1,8 @@
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from ai_service.core.auth import require_admin
 from ai_service.core.config import get_settings
 from ai_service.core.lifespan import lifespan
 from ai_service.api.routes.health import router as health_router
@@ -22,5 +23,10 @@ app.add_middleware(
 )
 
 app.include_router(health_router)
-app.include_router(documents_router, prefix="/api/v1")
+# The role is checked here, so a new document endpoint can't be left open by mistake.
+app.include_router(
+    documents_router,
+    prefix="/api/v1",
+    dependencies=[Depends(require_admin)],
+)
 app.include_router(ask_router, prefix="/api/v1")

@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # Existing MCP configuration
     mcp_server_url: str = "http://127.0.0.1:8002/mcp"
 
+    # ecommerce-service checks the login tokens.
+    ecommerce_api_url: str = "http://127.0.0.1:8000"
+    ecommerce_timeout_seconds: float = Field(default=5.0, gt=0)
+
     rag_database_url: SecretStr
     rag_database_min_pool_size: int = Field(default=2, ge=1)
     rag_database_max_pool_size: int = Field(default=10, ge=1)

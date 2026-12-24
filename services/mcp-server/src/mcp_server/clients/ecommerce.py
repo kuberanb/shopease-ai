@@ -1,6 +1,7 @@
 from urllib.parse import quote
 
 import httpx
+from mcp.server.mcpserver.exceptions import ToolError
 
 from mcp_server.config import settings
 
@@ -37,15 +38,34 @@ class EcommerceClient:
         path: str,
         params: dict | None = None,
     ) -> dict:
-        """Send a GET request and return the `data` of the API's response."""
+        """Send a GET request and return the `data` of the API's response.
+
+        Failures become a ToolError, because the MCP server hides the text
+        of any other exception from the AI.
+        """
         async with httpx.AsyncClient(
             base_url=self.base_url,
             timeout=self.timeout,
         ) as client:
-            response = await client.get(path, params=params)
+            try:
+                response = await client.get(path, params=params)
+            except httpx.RequestError as exc:
+                raise ToolError(
+                    "The store is not reachable right now. Please try again later."
+                ) from exc
 
-            response.raise_for_status()
-            return response.json()["data"]
+        if not response.is_success:
+            raise ToolError(self._error_message(response))
+        return response.json()["data"]
+
+    @staticmethod
+    def _error_message(response: httpx.Response) -> str:
+        """Return the API's own message, such as "Product not found"."""
+        try:
+            return response.json()["message"]
+        except (ValueError, KeyError, TypeError):
+            # Not our API's format, such as an error page from a proxy.
+            return f"The store returned an error ({response.status_code})."
 
 
 ecommerce_client = EcommerceClient()
