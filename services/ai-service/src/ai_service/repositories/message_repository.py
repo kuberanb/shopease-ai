@@ -101,3 +101,31 @@ async def get_recent_messages(
         user_id,
         limit,
     )
+
+
+async def get_messages(
+    conn: asyncpg.Connection,
+    *,
+    conversation_id: UUID,
+    user_id: UUID,
+    offset: int = 0,
+) -> list[asyncpg.Record]:
+    """Retrieve messages in chronological order, skipping the first `offset`."""
+
+    query = """
+        SELECT m.*
+        FROM messages m
+        INNER JOIN conversations c
+            ON c.id = m.conversation_id
+        WHERE m.conversation_id = $1
+          AND c.user_id = $2
+        ORDER BY m.created_at ASC, m.id ASC
+        OFFSET $3
+    """
+
+    return await conn.fetch(
+        query,
+        conversation_id,
+        user_id,
+        offset,
+    )

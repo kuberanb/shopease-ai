@@ -5,6 +5,10 @@ from uuid import UUID
 import asyncpg
 
 from ai_service.graphs.rag.graph import RAGContext
+from ai_service.services.conversation_context_service import (
+    load_chat_history,
+    save_turn,
+)
 
 # Old direct implementation — retained for reference.
 # from ai_service.services.answer_service import generate_answer
@@ -16,6 +20,7 @@ async def answer_question(
     conn: asyncpg.Connection,
     question: str,
     conversation_id: UUID,
+    user_id: UUID,
     *,
     metadata_filter: dict[str, Any] | None = None,
 ) -> dict:
@@ -70,16 +75,26 @@ async def answer_question(
 
     # NEW IMPLEMENTATION:
 
-    # 1. Prepare initial graph state.
+    # 1. Load the conversation so far: the summary of the older messages,
+    #    then the recent ones. This question isn't saved yet, so it isn't
+    #    part of them.
+    chat_history = await load_chat_history(
+        conn,
+        conversation_id=conversation_id,
+        user_id=user_id,
+    )
+
+    # 2. Prepare initial graph state.
     initial_state = {
         "question": question,
+        "chat_history": chat_history,
         "metadata_filter": metadata_filter,
         "chunks": [],
         "context": "",
         "answer": "",
     }
 
-    # 2. Execute the LangGraph workflow.
+    # 3. Execute the LangGraph workflow.
     result = await graph.ainvoke(
         initial_state,
         config={
@@ -90,7 +105,17 @@ async def answer_question(
         context=RAGContext(conn=conn),
     )
 
-    # 3. Prepare source references.
+    # 4. Save the question and answer only after the graph succeeded, so a
+    #    failed run leaves no question without an answer in the history.
+    await save_turn(
+        conn,
+        conversation_id=conversation_id,
+        user_id=user_id,
+        question=result["question"],
+        answer=result["answer"],
+    )
+
+    # 5. Prepare source references.
     sources = [
         {
             "chunk_id": str(chunk["id"]),

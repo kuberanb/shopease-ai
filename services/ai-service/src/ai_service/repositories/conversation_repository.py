@@ -56,6 +56,32 @@ async def get_conversation(
     )
 
 
+async def get_or_create_conversation(
+    conn: asyncpg.Connection,
+    *,
+    conversation_id: UUID,
+    user_id: UUID,
+) -> asyncpg.Record | None:
+    """Return the user's conversation, creating it on its first question.
+
+    The client picks the id (a new UUID). None means the id belongs to
+    another user's conversation.
+    """
+
+    # If the id already exists, whoever owns it, nothing is inserted.
+    await conn.execute(
+        """
+        INSERT INTO conversations (id, user_id)
+        VALUES ($1, $2)
+        ON CONFLICT (id) DO NOTHING
+        """,
+        conversation_id,
+        user_id,
+    )
+
+    return await get_conversation(conn, conversation_id, user_id)
+
+
 async def list_user_conversations(
     conn: asyncpg.Connection,
     user_id: UUID,
@@ -126,6 +152,34 @@ async def update_conversation_status(
         conversation_id,
         user_id,
         status,
+    )
+
+
+async def update_conversation_summary(
+    conn: asyncpg.Connection,
+    *,
+    conversation_id: UUID,
+    user_id: UUID,
+    summary: str,
+    summarized_message_count: int,
+) -> asyncpg.Record | None:
+    query = """
+        UPDATE conversations
+        SET
+            summary = $3,
+            summarized_message_count = $4,
+            summary_updated_at = NOW()
+        WHERE id = $1
+          AND user_id = $2
+        RETURNING *
+    """
+
+    return await conn.fetchrow(
+        query,
+        conversation_id,
+        user_id,
+        summary,
+        summarized_message_count,
     )
 
 
