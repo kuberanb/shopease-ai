@@ -8,7 +8,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 from ai_service.core.config import get_settings
 from ai_service.core.db import open_pool
-from ai_service.graphs.rag.graph import build_rag_graph
+from ai_service.agent.rag.graph import build_rag_graph
 
 
 @asynccontextmanager

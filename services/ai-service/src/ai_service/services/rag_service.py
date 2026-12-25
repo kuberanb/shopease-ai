@@ -4,7 +4,7 @@ from uuid import UUID
 
 import asyncpg
 
-from ai_service.graphs.rag.graph import RAGContext
+from ai_service.agent.rag.graph import RAGContext
 from ai_service.services.conversation_context_service import (
     load_chat_history,
     save_turn,

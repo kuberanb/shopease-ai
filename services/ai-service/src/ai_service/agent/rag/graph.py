@@ -4,13 +4,13 @@ import asyncpg
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
-from ai_service.graphs.rag.nodes import (
+from ai_service.agent.rag.nodes import (
     analyze_query,
     build_context,
     generate,
     retrieve,
 )
-from ai_service.graphs.rag.state import RAGState
+from ai_service.agent.rag.state import RAGState
 
 
 @dataclass

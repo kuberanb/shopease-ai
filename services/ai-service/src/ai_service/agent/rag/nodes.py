@@ -1,5 +1,5 @@
 
-from ai_service.graphs.rag.state import RAGState
+from ai_service.agent.rag.state import RAGState
 import asyncpg
 from typing import Any
 from ai_service.services.retrieval_service import retrieve_relevant_chunks
