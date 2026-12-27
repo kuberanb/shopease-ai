@@ -14,5 +14,20 @@ mcp_client = MultiServerMCPClient(
 )
 
 
-async def load_tools():
-    return await mcp_client.get_tools()
+async def load_tools(token:str):
+    """Load MCP tools using the authenticated customers token"""
+    
+    settings = get_settings()
+
+    client = MultiServerMCPClient({
+        "ecommerce":{
+                "transport": "streamable_http",
+                "url": settings.mcp_server_url,
+                "headers": {
+                    "Authorization": f"Bearer {token}",
+                },
+        }
+
+    },)
+
+    return await client.get_tools()
