@@ -114,8 +114,8 @@ def register_order_tools(mcp: MCPServer) -> None:
     ) -> dict:
         """Cancel an order belonging to the authenticated customer.
 
-        Only call this after the customer has explicitly confirmed
-        the cancellation through the application workflow.
+        Call this when the customer asks to cancel an order. The application
+        then asks the customer to approve it, before anything is cancelled.
         """
         token = get_customer_token(ctx)
 
