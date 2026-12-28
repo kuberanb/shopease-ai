@@ -1,16 +1,26 @@
 
+import logging
 from datetime import date, timedelta
 from typing import cast
 
 from langchain.tools import ToolRuntime, tool
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import BaseTool
+from langgraph.errors import GraphBubbleUp
 
 from ai_service.agent.context import AgentContext
 from ai_service.agent.order.graph import build_order_graph
 from ai_service.clients.mcp import load_tools
 from ai_service.core.db import Connection
-from ai_service.services.rag_service import answer_question
+from ai_service.services.rag_service import answer_policy_question
+
+logger = logging.getLogger(__name__)
+
+ORDER_AGENT_FAILED = (
+    "Error: the order system is not working right now, so this could not be answered. "
+    "If this was a cancellation, it is not known whether it worked: tell the customer "
+    "to check their orders on the website before trying again."
+)
 
 
 @tool
@@ -37,7 +47,7 @@ def _add_days(day: date, count: int) -> date:
     return day
 
 
-def build_supervisor_tools(rag_graph, checkpointer) -> list[BaseTool]:
+def build_supervisor_tools(rag_graph) -> list[BaseTool]:
     """The supervisor's tools: its two specialists and a date calculator."""
 
     @tool(response_format="content_and_artifact")
@@ -51,12 +61,10 @@ def build_supervisor_tools(rag_graph, checkpointer) -> list[BaseTool]:
         context = runtime.context
 
         async with context.pool.acquire() as conn:
-            result = await answer_question(
+            result = await answer_policy_question(
                 graph=rag_graph,
                 conn=cast(Connection, conn),
                 question=question,
-                conversation_id=context.conversation_id,
-                user_id=context.user_id,
                 metadata_filter=context.metadata_filter,
             )
 
@@ -75,27 +83,31 @@ def build_supervisor_tools(rag_graph, checkpointer) -> list[BaseTool]:
         """
         context = runtime.context
 
-        # Load MCP tools with the authenticated customer's token.
-        tools = await load_tools(context.token)
+        try:
+            # Load MCP tools with the authenticated customer's token.
+            tools = await load_tools(context.token)
 
-        # Build the Order Agent with this request's authenticated tools.
-        order_graph = build_order_graph(
-            tools=tools,
-            checkpointer=checkpointer,
-        )
+            # Build the Order Agent with this request's authenticated tools.
+            order_graph = build_order_graph(tools=tools)
 
-        # Invoke the Order Agent.
-        result = await order_graph.ainvoke(
-            {
-                "messages": [HumanMessage(content=question)],
-                "model_calls": 0,
-            },
-            config={
-                "configurable": {
-                    "thread_id": f"{context.conversation_id}:order",
-                }
-            },
-        )
+            # Invoke the Order Agent. It has no thread of its own, so its approval
+            # pause also pauses the supervisor, and /approval continues both.
+            result = await order_graph.ainvoke(
+                {
+                    "messages": [HumanMessage(content=question)],
+                    "model_calls": 0,
+                    "pending_action": None,
+                    "approval_status": None,
+                    "action_result": None,
+                },
+            )
+        except GraphBubbleUp:
+            # Not a failure: this is how LangGraph passes the approval pause on.
+            raise
+        except Exception:
+            # For example, mcp-server is down. Policy questions still work.
+            logger.exception("The order agent failed.")
+            return ORDER_AGENT_FAILED
 
         return result["messages"][-1].content
 

@@ -9,7 +9,7 @@ from ai_service.agent.supervisor.tools import build_supervisor_tools
 
 
 def build_supervisor_graph(rag_graph, checkpointer):
-    tools = build_supervisor_tools(rag_graph, checkpointer)
+    tools = build_supervisor_tools(rag_graph)
 
     async def call_model_node(state: SupervisorState) -> dict:
         return await call_model(state, tools)

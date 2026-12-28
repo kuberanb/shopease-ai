@@ -1,57 +1,89 @@
-from typing import Annotated
+import json
+from collections.abc import AsyncIterator
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
+from fastapi.sse import EventSourceResponse, format_sse_event
 
-from ai_service.core.auth import CurrentCustomer
-from ai_service.core.db import Connection
-from ai_service.core.dependencies import get_db
-from ai_service.schemas.ask import AskRequest, AskResponse
+from ai_service.core.auth import BearerToken, CurrentCustomer
+from ai_service.schemas.ask import ApprovalRequest, AskRequest
 from ai_service.services.conversation_context_service import (
     ConversationNotFoundError,
 )
-from ai_service.services.rag_service import answer_question
+from ai_service.services.supervisor_service import (
+    Event,
+    NothingToApproveError,
+    answer_with_supervisor,
+    resume_with_supervisor,
+)
 
-DbConnection = Annotated[Connection, Depends(get_db)]
-
-router = APIRouter(prefix="/ask", tags=["RAG"])
+router = APIRouter(prefix="/ask", tags=["Support agent"])
 
 
-@router.post("/{conversation_id}", response_model=AskResponse)
+def stream(events: AsyncIterator[Event]) -> EventSourceResponse:
+    """Send each event to the browser as soon as it happens."""
+
+    return EventSourceResponse(
+        (
+            format_sse_event(event=name, data_str=json.dumps(data))
+            async for name, data in events
+        ),
+        # So no proxy keeps the events back.
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/{conversation_id}")
 async def ask_question(
     conversation_id: UUID,
     request: AskRequest,
-    # Before conn, so a refused request never takes a database connection.
     user: CurrentCustomer,
-    conn: DbConnection,
+    token: BearerToken,
     app_request: Request,
-):
-    try:
-        metadata_filter = (
-            {"doc_type": request.doc_type}
-            if request.doc_type
-            else None
-        )
+) -> EventSourceResponse:
+    """Stream the answer: step, token, approval_required, done and error events."""
 
-        result = await answer_question(
-            graph=app_request.app.state.rag_graph,
-            conn=conn,
+    assert token is not None  # CurrentCustomer already refused a missing token
+
+    try:
+        events = await answer_with_supervisor(
+            graph=app_request.app.state.supervisor_graph,
+            pool=app_request.app.state.pool,
             question=request.question,
             conversation_id=conversation_id,
             user_id=user.id,
-            metadata_filter=metadata_filter,
+            token=token.credentials,
+            metadata_filter={"doc_type": request.doc_type} if request.doc_type else None,
         )
-
-        return result
-
     except ConversationNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(exc),
-        ) from exc
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+    return stream(events)
+
+
+@router.post("/{conversation_id}/approval")
+async def approve_or_reject(
+    conversation_id: UUID,
+    request: ApprovalRequest,
+    user: CurrentCustomer,
+    token: BearerToken,
+    app_request: Request,
+) -> EventSourceResponse:
+    """Approve or reject what an approval_required event asked, and stream the rest."""
+
+    assert token is not None  # CurrentCustomer already refused a missing token
+
+    try:
+        events = await resume_with_supervisor(
+            graph=app_request.app.state.supervisor_graph,
+            pool=app_request.app.state.pool,
+            run_id=request.run_id,
+            decision=request.decision,
+            conversation_id=conversation_id,
+            user_id=user.id,
+            token=token.credentials,
+        )
+    except NothingToApproveError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+    return stream(events)

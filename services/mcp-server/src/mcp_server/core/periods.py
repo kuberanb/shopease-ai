@@ -1,11 +1,10 @@
 
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta, timezone
 from typing import Literal
-from zoneinfo import ZoneInfo
 
-
-STORE_TIME = ZoneInfo("Asia/Kolkata")
+# India has no daylight saving time. ZoneInfo would need the tzdata package on Windows.
+STORE_TIME = timezone(timedelta(hours=5, minutes=30))
 
 Period = Literal[
     "today",

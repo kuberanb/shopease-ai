@@ -56,7 +56,8 @@ async def ask_llm(
 
     # The last call gets no tools, so the LLM has to answer with what it knows.
     if model_calls < MAX_MODEL_CALLS:
-        llm = llm.bind_tools(tools)
+        # One tool at a time: each cancellation gets its own approval.
+        llm = llm.bind_tools(tools, parallel_tool_calls=False)
 
     reply = await llm.ainvoke(
         [SystemMessage(add_today(system_prompt)), *state["messages"]]

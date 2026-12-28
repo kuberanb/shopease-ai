@@ -8,6 +8,7 @@ Open one pool when the program starts and share it; don't connect per query.
 Outside `async with conn.transaction():` each statement commits by itself.
 """
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -26,6 +27,11 @@ async def _init(conn: Connection) -> None:
     # as a query parameter, and vector columns come back as Vector objects.
     # It looks the type up in the database, so run the migrations first.
     await register_vector(conn)
+    # JSONB columns come back as Python dicts, not as text. The repositories already
+    # pass JSON text (json.dumps), so str only hands it on.
+    await conn.set_type_codec(
+        "jsonb", encoder=str, decoder=json.loads, schema="pg_catalog"
+    )
 
 
 def create_pool(timeout: float = 10.0) -> Pool:

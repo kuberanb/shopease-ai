@@ -141,6 +141,7 @@ async def upload_document(
         raise
 
     except Exception as exc:
+        logger.exception("Could not ingest %s", stored_filename)
         # Keep the file when ingestion fails so it can be reprocessed.
         raise HTTPException(
             status_code=500,

@@ -1,8 +1,8 @@
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import BaseTool
 
-from ai_service.agent.context import ask_llm
+from ai_service.agent.context import ask_llm, get_tool_calls
 from ai_service.agent.order.prompts import SYSTEM_PROMPT
 from ai_service.agent.order.state import OrderState
 
@@ -25,13 +25,20 @@ def handle_rejection(state: OrderState) -> dict:
     if pending_action is None:
         raise ValueError("There is no action to reject.")
 
-    action = pending_action["action_type"]
+    # A fixed answer. When the LLM wrote it, the supervisor often tried again.
+    answer = (
+        f"The customer was asked to approve this and said no: {pending_action['description']}. "
+        "Nothing was changed. This is the customer's final decision."
+    )
 
     return {
         "messages": [
-            AIMessage(
-                content=f"Your {action.replace('_', ' ')} request was not approved. No changes were made."
-            )
+            # OpenAI needs an answer to every tool call, also to a rejected one.
+            *(
+                ToolMessage(content=answer, tool_call_id=call["id"])
+                for call in get_tool_calls(state)
+            ),
+            AIMessage(content=answer),
         ],
         "approval_status": "rejected",
         "pending_action": None,
@@ -58,13 +65,44 @@ async def execute_action(
     if action_tool is None:
         raise ValueError("Action tool not found.")
 
-    # Execute only after approval.
-    result = await action_tool.ainvoke(action["arguments"])
+    # The same call that prepare_action showed to the customer.
+    approved_call = next(
+        call for call in get_tool_calls(state)
+        if call["name"] == action["action_type"]
+    )
+
+    # Execute only after approval. With the whole tool call, the result is a
+    # ToolMessage, and its status is "error" when the store refused.
+    result = await action_tool.ainvoke(approved_call)
 
     return {
+        "messages": [result],
         "action_result": {
-            "status": "success",
-            "result": result,
+            "status": result.status,
+            "result": result.content,
         },
         "pending_action": None,
+    }
+
+
+def prepare_action(state: OrderState) -> dict:
+    tool_calls = get_tool_calls(state)
+
+    cancel_call = next(
+        call for call in tool_calls
+        if call["name"] == "cancel_my_order"
+    )
+
+    order_number = cancel_call["args"]["order_number"]
+
+    return {
+        "pending_action": {
+            "action_type": "cancel_my_order",
+            "arguments": {
+                "order_number": order_number,
+            },
+            "description": f"Cancel order {order_number}",
+        },
+        "approval_status": None,
+        "action_result": None,
     }

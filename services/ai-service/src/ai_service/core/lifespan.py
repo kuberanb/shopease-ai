@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 
 from ai_service.agent.rag.graph import build_rag_graph
 from ai_service.agent.supervisor.graph import build_supervisor_graph
@@ -26,12 +28,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             timeout=settings.ecommerce_timeout_seconds,
         ) as ecommerce_http,
     ):
-        async with AsyncPostgresSaver.from_conn_string(database_url) as checkpointer:
+        # A pool replaces a broken connection. With a single connection, every
+        # question would fail after a database restart. The settings in kwargs are
+        # the ones that AsyncPostgresSaver needs.
+        async with AsyncConnectionPool(
+            database_url,
+            min_size=1,
+            max_size=4,
+            open=False,
+            check=AsyncConnectionPool.check_connection,
+            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        ) as checkpoint_pool:
+            # The type checker can't see that row_factory makes the rows dicts.
+            checkpointer = AsyncPostgresSaver(checkpoint_pool)  # pyright: ignore[reportArgumentType]
             await checkpointer.setup()
 
-            # Build the RAG graph.
+            # Build the RAG graph. It never pauses, so it saves no checkpoints.
             rag_graph = build_rag_graph(
-                checkpointer=checkpointer,
+                checkpointer=False,
             )
 
             # Build the Supervisor graph.

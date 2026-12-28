@@ -1,3 +1,4 @@
+
 from langgraph.graph import END
 
 from ai_service.agent.context import get_tool_calls
@@ -5,12 +6,22 @@ from ai_service.agent.order.state import OrderState
 
 
 def route_after_model(state: OrderState) -> str:
-    if get_tool_calls(state):
-        return "tools"
+    tool_calls = get_tool_calls(state)
 
-    return END
+    if not tool_calls:
+        return END
 
-def route_after_approval(state:OrderState) -> str:
+    # Intercept cancellation before ToolNode executes it.
+    if any(
+        tool_call["name"] == "cancel_my_order"
+        for tool_call in tool_calls
+    ):
+        return "prepare_action"
+
+    return "tools"
+
+
+def route_after_approval(state: OrderState) -> str:
     if state.get("approval_status") == "approved":
         return "execute_action"
 
