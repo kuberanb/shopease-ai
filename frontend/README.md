@@ -20,19 +20,16 @@ This file explains how to run the website and how the code works, for someone wh
 You need Node.js 22 or newer and the API running.
 
 1. **Start the API.** Follow the [API README](../services/ecommerce-service/README.md): PostgreSQL, Redis, `uv run python -m scripts.migrate`, then `uv run uvicorn src.main:app --port 8000`. Check that http://localhost:8000/health/ready answers.
-2. **Create the settings file** `frontend/.env` (Git ignores it):
+2. **Create the settings file** from the template (Git ignores `.env`). The values work as they are for development:
 
    ```
-   NEXT_PUBLIC_API_URL=http://localhost:8000
-   API_INTERNAL_URL=http://127.0.0.1:8000
-   NEXT_PUBLIC_SITE_URL=http://localhost:3000
-   NEXT_PUBLIC_CURRENCY=INR
+   cd frontend
+   cp .env.example .env
    ```
 
 3. **Install and start:**
 
    ```
-   cd frontend
    npm ci
    npm run dev
    ```
@@ -46,6 +43,7 @@ You need Node.js 22 or newer and the API running.
 | Setting | Example | Used by | Notes |
 |---|---|---|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | the browser | Public: everybody can read it. Fixed when the website is built |
+| `NEXT_PUBLIC_AI_API_URL` | `http://localhost:8001` | the browser, on `/admin/documents` and in the support chat | The [AI service](../services/ai-service/README.md). Its `CORS_ORIGINS` must contain the address of this site |
 | `API_INTERNAL_URL` | `http://127.0.0.1:8000` | the Next.js server only | `localhost` is slow on Windows, so the server uses the IP |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | sitemap, canonical addresses | |
 | `NEXT_PUBLIC_CURRENCY` | `INR` | product prices | Must equal `CURRENCY` of the API. Carts and orders bring their own currency |
@@ -70,7 +68,7 @@ A change is finished when lint, typecheck, format check and build all pass, and 
 | Who | Pages |
 |---|---|
 | **Guest** (not logged in) | Home, product list with search and filters, category, product page, register, login. "Add to cart" asks them to log in and then adds the product |
-| **Customer** (role `user`) | Everything a guest sees, plus cart, checkout (cash on delivery), account (profile, password, addresses), orders with cancel, and the **support chat** (design only for now: it says "coming soon") |
+| **Customer** (role `user`) | Everything a guest sees, plus cart, checkout (cash on delivery), account (profile, password, addresses), orders with cancel, and the **support chat**, answered by the AI service |
 | **Admin** (role `admin`) | Everything under `/admin`: dashboard, products (details, stock, images), categories, orders (status changes), users (role and active). An admin can also shop. **No support chat** |
 
 | | Guest | Customer | Admin |
@@ -110,7 +108,7 @@ Next.js makes a page for each folder with a `page.tsx`. A folder in brackets, su
 |---|---|---|
 | `(store)` | home, `products`, `products/[slug]`, `categories/[slug]`, `cart`, `checkout`, `account/...` | header, footer, support chat |
 | `(auth)` | `login`, `register` | centered card |
-| `admin` | `/admin`, `products`, `products/new`, `products/[id]`, `categories`, `orders`, `orders/[id]`, `users` | admin navigation, and the admin guard |
+| `admin` | `/admin`, `products`, `products/new`, `products/[id]`, `categories`, `orders`, `orders/[id]`, `users`, `documents` | admin navigation, and the admin guard |
 
 Also in `app`: `layout.tsx` (font, store, messages), `globals.css` (**all design values**), `error.tsx`, `not-found.tsx`, `robots.ts`, `sitemap.ts`, `icon.svg`.
 
@@ -125,8 +123,8 @@ Also in `app`: `layout.tsx` (font, store, messages), `globals.css` (**all design
 | `orders` | Order list, order detail, status badge |
 | `addresses` | Address book and the address form |
 | `profile` | Profile form, change password, log out everywhere |
-| `support-chat` | The chat window (design only) |
-| `admin/products` `categories` `orders` `users` `dashboard` | The admin screens |
+| `support-chat` | The chat window. `useSupportChat` turns the event stream of the AI service into messages |
+| `admin/products` `categories` `orders` `users` `documents` `dashboard` | The admin screens |
 
 A feature uses only the files it needs: `api.ts` (calls to the API), `slice.ts` (state that is not from the API), `schemas.ts` (form rules), `hooks/`, `components/`.
 
@@ -150,7 +148,8 @@ A feature uses only the files it needs: `api.ts` (calls to the API), `slice.ts` 
 | Access token, login status | `auth` slice | In memory only |
 | Search, filters, sorting, page | the address (`?search=...&page=2`) | Pages can be shared, back button works |
 | Form input | `react-hook-form` | |
-| Open chat, chat messages | `supportChat` slice | Gone at logout |
+| Open chat | `supportChat` slice | Closed at logout |
+| Chat messages | `useState` in `useSupportChat` | Gone at logout and after a reload |
 | Anything one component needs | `useState` | |
 
 ## How the main flows work
@@ -325,12 +324,13 @@ There are no automated tests. After a change, try these by hand against the API:
 
 ## Production
 
-- `npm run build` makes the optimized site. It needs the four settings, but **not** a running API.
+- `npm run build` makes the optimized site. It needs the five settings, but **not** a running API.
 - The [Dockerfile](Dockerfile) builds a small image (standalone output, not running as root). The `NEXT_PUBLIC_` values are build arguments, because they are written into the browser code: another API address needs another image. `API_INTERNAL_URL` is read when the server starts (`docker run -e API_INTERNAL_URL=...`).
 
   ```
   docker build -t shopease-web \
     --build-arg NEXT_PUBLIC_API_URL=https://api.example.com \
+    --build-arg NEXT_PUBLIC_AI_API_URL=https://ai.example.com \
     --build-arg NEXT_PUBLIC_SITE_URL=https://shop.example.com \
     --build-arg API_INTERNAL_URL=http://api:8000 .
   docker run -p 3000:3000 -e API_INTERNAL_URL=http://api:8000 shopease-web
@@ -356,4 +356,4 @@ There are no automated tests. After a change, try these by hand against the API:
 
 ### Not built, because the API does not have it
 
-Password reset, email verification, online payment, refunds, reviews, wishlists, coupons. There is no "Forgot password" link, because it would lead nowhere. The support chat has no answers yet: it needs `services/ai-service`.
+Password reset, email verification, online payment, refunds, reviews, wishlists, coupons. There is no "Forgot password" link, because it would lead nowhere.

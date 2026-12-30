@@ -33,7 +33,11 @@ export type CallOptions = {
   baseUrl?: string;
   /** The answer is plain JSON without the envelope, and errors are `{ detail }`: the AI service. */
   plain?: boolean;
+  /** The answer is a stream of server-sent events. Each one is passed on when it arrives. */
+  onEvent?: OnStreamEvent;
 };
+
+export type OnStreamEvent = (name: string, data: unknown) => void;
 
 const NETWORK_ERROR: ApiError = {
   status: "network",
@@ -79,6 +83,24 @@ function buildError(response: Response, envelope: ApiEnvelope<unknown> | null): 
   };
 }
 
+/** Reads server-sent events, which look like "event: token\ndata: {...}\n\n", until the end. */
+async function readEvents(body: ReadableStream<Uint8Array>, onEvent: OnStreamEvent) {
+  const decoder = new TextDecoder();
+  const reader = body.getReader();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? ""; // the last piece may still be incomplete
+    for (const event of events) {
+      const [, name, data] = /^event: (.*)\ndata: (.*)$/.exec(event) ?? [];
+      if (name && data) onEvent(name, JSON.parse(data));
+    }
+  }
+}
+
 /**
  * Calls the API and returns the `data` of the response.
  * Throws `ApiRequestError` for every failure: no connection, an error status, or an answer
@@ -102,6 +124,11 @@ export async function callApi<T>(path: string, options: CallOptions = {}): Promi
     // A cancelled request is not a failure. The caller decides what to do with it.
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiRequestError(NETWORK_ERROR);
+  }
+
+  if (options.onEvent && response.ok && response.body) {
+    await readEvents(response.body, options.onEvent);
+    return null as T;
   }
 
   // An empty or non-JSON answer, such as a gateway error page, becomes null.

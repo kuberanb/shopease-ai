@@ -48,6 +48,7 @@ frontend/
 ├── CLAUDE.md
 ├── README.md                   # setup and deployment, for people
 ├── .env                        # settings of this computer, never committed
+├── .env.example                # template for .env, committed
 ├── next.config.ts              # security headers, image addresses, Cache Components
 ├── public/
 │   └── media/products/         # product images in development, saved by the API, never committed
@@ -62,11 +63,11 @@ frontend/
     │   │   ├── cart/  checkout/
     │   │   └── account/        # profile, security, addresses, orders, orders/[id]
     │   ├── (auth)/             # login, register
-    │   └── admin/              # dashboard, products, categories, orders, users (layout holds RequireAdmin)
+    │   └── admin/              # dashboard, products, categories, orders, users, documents (layout holds RequireAdmin)
     ├── features/
     │   ├── auth/  catalog/  cart/  checkout/  orders/
     │   ├── addresses/  profile/  support-chat/
-    │   └── admin/              # products/  categories/  orders/  users/  dashboard/
+    │   └── admin/              # products/  categories/  orders/  users/  documents/  dashboard/
     ├── components/
     │   ├── ui/                 # Button, Input, Field, Badge, Dialog, Drawer, Table, Pagination, Skeleton
     │   └── layout/             # Header, Footer, MobileMenu, AccountNav, AdminSidebar
@@ -125,6 +126,7 @@ Each feature uses these files, and only the ones it needs:
 | Orders | `/admin/orders` | admin | `GET /admin/orders` |
 | Order | `/admin/orders/[id]` | admin | `GET /admin/orders/{id}`, `PATCH /admin/orders/{id}/status`, `GET /admin/users/{id}` |
 | Users | `/admin/users` | admin | `GET /admin/users`, `PATCH /admin/users/{id}` |
+| Documents | `/admin/documents` | admin | AI service: `GET /documents`, `POST /documents/upload`, `DELETE /documents/{id}`. The list loads again every 3 seconds while a document is waiting or processing |
 
 - Used everywhere: `POST /auth/refresh` and `POST /auth/logout`. The header shows the search, categories, cart count and account menu.
 - After checkout the customer goes to `/account/orders/[id]?placed=1`, which adds a thank-you message to the normal order page.
@@ -144,7 +146,7 @@ Each feature uses these files, and only the ones it needs:
 
 ### Response format
 
-Every response is `{ status, message, data, error }`. `base-query.ts` unwraps it once, so components receive only `data`. Every failure becomes the same type:
+The AI service answers with plain JSON and `{ detail }` for errors, so its endpoints pass `baseUrl: config.aiApiBase` and `plain: true`. For the store API, every response is `{ status, message, data, error }`. `base-query.ts` unwraps it once, so components receive only `data`. Every failure becomes the same type:
 
 ```ts
 type ApiError = {
@@ -182,6 +184,7 @@ Only `GET` requests may be repeated automatically, and only after a refresh or b
 | `Product` | customer and admin products | product, stock and image changes, category changes, checkout, cancel, status change |
 | `Category` | customer and admin categories | category changes |
 | `User` | admin users | role or active changes |
+| `Document` | documents of the AI service | upload, also a failed one, and delete |
 
 `PUT /cart/items/{id}` returns the whole cart. The two `DELETE` calls return `null`, so the cart must be loaded again.
 
@@ -334,7 +337,8 @@ Every password input uses `PasswordField` from `components/ui`. Its eye button s
 | Kind of state | Where |
 |---|---|
 | Data from the API | RTK Query, never copied into a slice or `useState` |
-| Token, login status, open chat and its messages | two small slices: `auth` and `supportChat` |
+| Token, login status, open chat | two small slices: `auth` and `supportChat` |
+| Chat messages | `useState` in `useSupportChat`, gone when the chat disappears |
 | Search, filters, sorting, page number | the URL, so a page can be shared and the back button works |
 | Form input | `react-hook-form` |
 | Something only one component needs | `useState` |
@@ -422,7 +426,7 @@ Write the phone layout first and add `sm:`, `md:`, `lg:`, `xl:` for more space. 
 
 ## Support chat
 
-**Version 1 is the user interface only.** There are no answers, no API calls and no AI. The service in `services/ai-service` comes later.
+The answers come from the [AI service](../services/ai-service/README.md), as a stream of events: `POST /ask/{conversation_id}`, and `POST /ask/{conversation_id}/approval` after a click on Approve or Reject.
 
 | Who | Sees the chat |
 |---|---|
@@ -432,11 +436,12 @@ Write the phone layout first and add `sm:`, `md:`, `lg:`, `xl:` for more space. 
 | While the login is `checking` | no |
 
 - The check is in one place: `SupportChat` shows nothing unless the status is `loggedIn` and `GET /users/me` returned the role `user`. It loads the rest with `next/dynamic` after that check, so guests and admins do not download it.
-- A round button at the bottom right opens a panel. On phones the panel fills the screen. It must not cover the checkout button or the cart summary.
-- The panel has a header, a welcome text, the message list, an input and the notice "Chat is coming soon". The send button is disabled.
-- Never show invented answers, "online" signs or a typing animation. Customers would believe that somebody is reading.
-- `ChatPanel` receives `messages`, `isSending` and `onSend` as props and knows nothing about where answers come from. The later service needs only a new hook.
-- Logout closes the chat and deletes its messages. They are never stored in the browser.
+- A round button at the bottom right opens a panel. On phones the panel fills the screen. On larger screens it can be dragged by its title, always stays on the screen, and starts at the bottom right again after a reload. It must not cover the checkout button or the cart summary.
+- The panel has a header, a welcome text, the message list and an input. Approve and Reject appear only while the AI service waits for them. The customer can also ask something else instead: then nothing is cancelled.
+- The welcome text says that it is an AI assistant. Never show "online" signs or a typing animation. Customers would believe that a person is reading. The steps shown ("Looking up your order…") are real events.
+- The request goes through `baseQuery` like every other one, so an expired login is refreshed. With `onEvent`, `callApi` passes on the events of a stream instead of returning JSON.
+- `useSupportChat` holds the conversation and `ChatPanel` only shows it. The hook is used in `ChatWidget`, so closing the window keeps the chat.
+- Logout closes the chat and deletes its messages. They are never stored in the browser. A reload starts a new conversation.
 - The panel works as a dialog: focus moves into it, Escape closes it, and focus returns to the button.
 
 ## Security
@@ -454,7 +459,7 @@ Write the phone layout first and add `sm:`, `md:`, `lg:`, `xl:` for more space. 
 
   Also set `poweredByHeader: false`.
 
-- **Content Security Policy:** `default-src 'self'`; `script-src 'self' 'unsafe-inline'`; `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:` and the API; `connect-src 'self'` and the API; `font-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`. Development also needs `'unsafe-eval'` and the address for live reload. See [known gaps](#known-gaps) for why inline scripts are allowed.
+- **Content Security Policy:** `default-src 'self'`; `script-src 'self' 'unsafe-inline'`; `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:` and the API; `connect-src 'self'`, the API and the AI service; `font-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`. Development also needs `'unsafe-eval'` and the address for live reload. See [known gaps](#known-gaps) for why inline scripts are allowed.
 - **Scripts from others:** none. No analytics or widgets without a decision recorded here.
 - **Text from the API** is always shown as text. `dangerouslySetInnerHTML` is allowed only for the search engine data of a product, with every `<` replaced by `\u003c`.
 - **The `next` address** goes through `safePath()`. It must resolve to our own origin and may not be login or register. Refuse `https://...`, `//...`, `/\...` and `javascript:`.
@@ -487,7 +492,7 @@ A build fails for these, and they explain some code that looks odd. Keep to them
 3. **`StoreProvider` passes `serverState`** (the fresh state of the new store) to Redux. Parts of a page can hydrate later than the rest. Without it, they would see a login status that is newer than the server's HTML, and React reports a hydration mismatch (for example the account menu, which shows a skeleton while `checking`).
 4. **Do not build JSX inside `try`/`catch`.** React cannot catch rendering errors there (lint rule `react-hooks/error-boundaries`). Put only the request in `try`, and return the error state after it.
 
-**For search engines:** `generateMetadata` for product and category pages, a canonical address without filters, `Product` data as JSON-LD, and `sitemap.ts` with the active products and categories.
+**For search engines:** `generateMetadata` for product and category pages, a title, a description and a canonical address without filters on every public page, Open Graph tags for shared links, `Product` data as JSON-LD, and `sitemap.ts` with the active products and categories.
 
 ## Settings
 
@@ -496,6 +501,7 @@ Only `lib/config.ts` reads `process.env`, apart from `next.config.ts`, which run
 | Setting | Example | Notes |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | used by the browser |
+| `NEXT_PUBLIC_AI_API_URL` | `http://localhost:8001` | the AI service, used by the browser |
 | `API_INTERNAL_URL` | `http://127.0.0.1:8000` | used by the Next.js server only. `localhost` is slow on Windows |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | for canonical addresses and the sitemap |
 | `NEXT_PUBLIC_CURRENCY` | `INR` | must match `CURRENCY` of the API |
@@ -504,8 +510,8 @@ Only `lib/config.ts` reads `process.env`, apart from `next.config.ts`, which run
 - Open the site at `http://localhost:3000`, not `127.0.0.1`. The API accepts only the addresses in its `CORS_ORIGINS`, and the login cookie needs the same host name for both.
 - In production, the site and API need HTTPS and a shared parent domain, such as `shop.example.com` and `api.example.com`. The refresh cookie depends on it.
 - `next/image` accepts images only from the API's `/media/products/` address. Next.js 16 refuses local addresses, so `dangerouslyAllowLocalIP` is on in development, and when `NEXT_PUBLIC_API_URL` itself is `localhost` (a production build tried on this computer). A real API has a public host name, so a deployed site never gets it.
-- `.env*` files are ignored by Git, and there is no `.env.example`. The README lists the settings.
-- The [Dockerfile](Dockerfile) takes the four settings as build arguments (`NEXT_PUBLIC_` values are written into the browser code), and `API_INTERNAL_URL` is read again at start. `output: "standalone"` makes the small image.
+- `.env` is ignored by Git. `.env.example` is committed: a new setting goes there, in the README and in the table above.
+- The [Dockerfile](Dockerfile) takes the five settings as build arguments (`NEXT_PUBLIC_` values are written into the browser code), and `API_INTERNAL_URL` is read again at start. `output: "standalone"` makes the small image.
 
 ## Coding standards
 
@@ -557,7 +563,7 @@ Notes:
 ## Known gaps
 
 - **Missing in the API, so there are no pages for it:** password reset, email verification, online payment, refunds, reviews, wishlists and coupons. Do not show a "Forgot password" link that leads nowhere.
-- **Support chat without answers.** It needs `services/ai-service`, which is empty today.
+- **The chat starts empty after a reload.** The AI service saves the messages, but has no endpoint to load them.
 - **Inline scripts are allowed** by the Content Security Policy, because Next.js needs them. A stricter policy with nonces would turn off static pages and caching. So the defense against foreign scripts is to never insert HTML and to add no scripts from others.
 - **One IP address for all server requests.** The Next.js server shares the API's general limit of 300 requests per minute. The cache keeps this low, but many different product pages at once, such as a search engine visit, could reach it. Give the website server its own limit in the API before a public launch.
 - **Catalog pages can be about a minute old** after an admin changes a product. Cart and checkout always use the live price and stock.

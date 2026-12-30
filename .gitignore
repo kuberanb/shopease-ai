@@ -2,6 +2,8 @@
 .env
 .env.*
 *.env
+# The templates hold no secrets, so they are committed.
+!.env.example
 
 # Python
 .venv/
@@ -11,6 +13,9 @@ __pycache__/
 build/
 .pytest_cache/
 .ruff_cache/
+
+# Uploaded files (ai-service)
+storage/
 
 # Node
 node_modules/

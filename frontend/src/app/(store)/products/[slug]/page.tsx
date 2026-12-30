@@ -35,7 +35,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: product.name,
     description: product.description.slice(0, 160) || undefined,
     alternates: { canonical: `/products/${product.slug}` },
-    openGraph: { images: product.images[0] ? [product.images[0].url] : undefined },
+    // This replaces the openGraph of the root layout, so the shared values are repeated.
+    openGraph: {
+      siteName: "ShopEase",
+      type: "website",
+      images: product.images[0] ? [product.images[0].url] : undefined,
+    },
   };
 }
 

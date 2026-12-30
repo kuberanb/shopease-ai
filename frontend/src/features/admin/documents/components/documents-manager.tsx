@@ -27,7 +27,13 @@ const STATUS = {
 
 /** The policy documents that the AI assistant answers from. */
 export function DocumentsManager() {
-  const { data, error, refetch } = useGetDocumentsQuery();
+  // The AI service processes an upload in the background. Ask again until it is done.
+  const [pollingInterval, setPollingInterval] = useState(0);
+  const { data, error, refetch } = useGetDocumentsQuery(undefined, { pollingInterval });
+  const busy = data?.items.some(({ status }) => status === "pending" || status === "processing");
+  const nextInterval = busy ? 3000 : 0;
+  if (nextInterval !== pollingInterval) setPollingInterval(nextInterval);
+
   const [removeDocument, { isLoading: removing }] = useDeleteDocumentMutation();
   const [deleting, setDeleting] = useState<RagDocument | null>(null);
 

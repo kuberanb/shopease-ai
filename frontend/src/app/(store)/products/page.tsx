@@ -7,6 +7,7 @@ import { ProductGridSkeleton } from "@/features/catalog/components/product-card"
 
 export const metadata: Metadata = {
   title: "All products",
+  description: "Browse all products at ShopEase. Cash on delivery on every order.",
   alternates: { canonical: "/products" }, // filtered lists are not separate pages for search engines
 };
 

@@ -32,7 +32,7 @@ export function DocumentUpload() {
     setProblem(null);
     try {
       await upload({ file, docType }).unwrap();
-      toast.success("Document added");
+      toast.success("Document uploaded. It is ready in a moment.");
       setDocType("");
       if (fileInput.current) fileInput.current.value = "";
     } catch (caught) {

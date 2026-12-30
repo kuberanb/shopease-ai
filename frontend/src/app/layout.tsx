@@ -14,6 +14,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(config.siteUrl),
   title: { default: "ShopEase", template: "%s | ShopEase" },
   description: "Everyday things, delivered to your door.",
+  // Shared links. Next.js adds the title and description of each page.
+  openGraph: { siteName: "ShopEase", type: "website" },
 };
 
 export const viewport: Viewport = {

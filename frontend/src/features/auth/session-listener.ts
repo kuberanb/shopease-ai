@@ -24,7 +24,7 @@ export const sessionMiddleware: Middleware = (store) => (next) => (action) => {
     setLoginFlag();
   } else if (sessionEnded.match(action)) {
     clearPrivateBrowserData(); // login flag, pending product, checkout key
-    store.dispatch(chatReset()); // closes the chat and deletes its messages
+    store.dispatch(chatReset()); // closes the chat. Its messages disappear with it
     store.dispatch(api.util.resetApiState()); // every cached answer: cart, orders, profile
     if (action.payload.broadcast) broadcastAuth("logout");
   }

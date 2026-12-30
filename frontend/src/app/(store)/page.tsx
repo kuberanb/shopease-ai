@@ -8,7 +8,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProductGrid, ProductGridSkeleton } from "@/features/catalog/components/product-card";
 import { getCategories, getProductPage } from "@/lib/catalog";
 
-export const metadata: Metadata = { title: { absolute: "ShopEase: everyday things, delivered" } };
+export const metadata: Metadata = {
+  title: { absolute: "ShopEase: everyday things, delivered" },
+  description:
+    "Shop everyday things online at ShopEase. Browse every category and pay with cash on delivery.",
+  alternates: { canonical: "/" },
+};
 
 export default function HomePage() {
   return (

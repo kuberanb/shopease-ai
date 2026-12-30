@@ -1,5 +1,5 @@
 import type { BaseQueryFn } from "@reduxjs/toolkit/query";
-import { callApi, toApiError } from "@/lib/api-client";
+import { callApi, toApiError, type OnStreamEvent } from "@/lib/api-client";
 import { buildQueryString } from "@/lib/query-string";
 import { sessionEnded, type AuthState } from "@/features/auth/slice";
 import { refreshSession } from "@/store/refresh";
@@ -20,6 +20,7 @@ export type RequestArgs = {
   /** Another service than the store API, see `CallOptions`. */
   baseUrl?: string;
   plain?: boolean;
+  onEvent?: OnStreamEvent;
 };
 
 type Outcome = { data: unknown } | { error: ApiError };
@@ -42,6 +43,7 @@ export const baseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async (arg
         credentials: args.credentials,
         baseUrl: args.baseUrl,
         plain: args.plain,
+        onEvent: args.onEvent,
         token,
         signal,
       });

@@ -24,10 +24,11 @@ export function makeStore() {
     reducer: rootReducer,
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({
-        // An image upload keeps its File in the arguments. It is not serializable, which is fine.
+        // An image upload keeps its File in the arguments, and a chat question its function.
+        // They are not serializable, which is fine.
         serializableCheck: {
-          ignoredActionPaths: ["meta.arg.originalArgs.file"],
-          ignoredPaths: [/^api\.mutations\..+\.originalArgs\.file$/],
+          ignoredActionPaths: ["meta.arg.originalArgs.file", "meta.arg.originalArgs.onEvent"],
+          ignoredPaths: [/^api\.mutations\..+\.originalArgs\.(file|onEvent)$/],
         },
       }).concat(sessionMiddleware, api.middleware),
     // The DevTools would show the access token, so they are off in production.

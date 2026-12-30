@@ -32,7 +32,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category, failed } = await load(slug);
   if (failed) return { title: "Category unavailable", robots: { index: false } };
   if (!category) return { title: "Category not found", robots: { index: false } };
-  return { title: category.name, alternates: { canonical: `/categories/${category.slug}` } };
+  return {
+    title: category.name,
+    description: `Shop ${category.name} online at ShopEase. Cash on delivery on every order.`,
+    alternates: { canonical: `/categories/${category.slug}` },
+  };
 }
 
 export default function CategoryPage({ params }: Props) {
