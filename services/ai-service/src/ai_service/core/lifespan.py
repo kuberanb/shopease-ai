@@ -12,6 +12,7 @@ from ai_service.agent.rag.graph import build_rag_graph
 from ai_service.agent.supervisor.graph import build_supervisor_graph
 from ai_service.core.config import get_settings
 from ai_service.core.db import open_pool
+from ai_service.core.rate_limit import create_redis
 
 
 @asynccontextmanager
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             base_url=settings.ecommerce_api_url,
             timeout=settings.ecommerce_timeout_seconds,
         ) as ecommerce_http,
+        create_redis() as redis,
     ):
         # A pool replaces a broken connection. With a single connection, every
         # question would fail after a database restart. The settings in kwargs are
@@ -56,6 +58,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
             app.state.pool = pool
             app.state.ecommerce_http = ecommerce_http
+            app.state.redis = redis
             app.state.checkpointer = checkpointer
 
             app.state.rag_graph = rag_graph

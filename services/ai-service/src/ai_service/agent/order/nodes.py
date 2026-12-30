@@ -1,5 +1,5 @@
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 
 from ai_service.agent.context import ask_llm, get_tool_calls
@@ -25,20 +25,13 @@ def handle_rejection(state: OrderState) -> dict:
     if pending_action is None:
         raise ValueError("There is no action to reject.")
 
-    # A fixed answer. When the LLM wrote it, the supervisor often tried again.
-    answer = (
-        f"The customer was asked to approve this and said no: {pending_action['description']}. "
-        "Nothing was changed. This is the customer's final decision."
-    )
+    action = pending_action["action_type"]
 
     return {
         "messages": [
-            # OpenAI needs an answer to every tool call, also to a rejected one.
-            *(
-                ToolMessage(content=answer, tool_call_id=call["id"])
-                for call in get_tool_calls(state)
-            ),
-            AIMessage(content=answer),
+            AIMessage(
+                content=f"Your {action.replace('_', ' ')} request was not approved. No changes were made."
+            )
         ],
         "approval_status": "rejected",
         "pending_action": None,
@@ -65,20 +58,16 @@ async def execute_action(
     if action_tool is None:
         raise ValueError("Action tool not found.")
 
-    # The same call that prepare_action showed to the customer.
-    approved_call = next(
-        call for call in get_tool_calls(state)
-        if call["name"] == action["action_type"]
+    # Execute only after approval. Passing the whole tool call returns a ToolMessage.
+    tool_call = get_tool_calls(state)[0]
+    result = await action_tool.ainvoke(
+        {**tool_call, "args": action["arguments"]}
     )
 
-    # Execute only after approval. With the whole tool call, the result is a
-    # ToolMessage, and its status is "error" when the store refused.
-    result = await action_tool.ainvoke(approved_call)
-
     return {
-        "messages": [result],
+        "messages": [result],  # the LLM needs the result of its tool call
         "action_result": {
-            "status": result.status,
+            "status": "success",
             "result": result.content,
         },
         "pending_action": None,
@@ -106,3 +95,5 @@ def prepare_action(state: OrderState) -> dict:
         "approval_status": None,
         "action_result": None,
     }
+
+

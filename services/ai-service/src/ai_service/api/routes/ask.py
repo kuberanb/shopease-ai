@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.sse import EventSourceResponse, format_sse_event
 
 from ai_service.core.auth import BearerToken, CurrentCustomer
+from ai_service.core.rate_limit import limit_per_minute
 from ai_service.schemas.ask import ApprovalRequest, AskRequest
 from ai_service.services.conversation_context_service import (
     ConversationNotFoundError,
@@ -33,7 +34,7 @@ def stream(events: AsyncIterator[Event]) -> EventSourceResponse:
     )
 
 
-@router.post("/{conversation_id}")
+@router.post("/{conversation_id}", dependencies=[limit_per_minute("ask")])
 async def ask_question(
     conversation_id: UUID,
     request: AskRequest,

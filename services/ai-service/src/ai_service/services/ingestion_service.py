@@ -6,6 +6,9 @@ from uuid import UUID
 
 import asyncpg
 
+from ai_service.core.celery_app import celery_app
+from ai_service.core.config import get_settings
+from ai_service.core.db import open_pool
 from ai_service.rag.embeddings.embeddings import generate_embeddings
 from ai_service.rag.ingestion.pipeline import process_document
 from ai_service.repositories import (
@@ -111,18 +114,33 @@ async def ingest_document(
 
         raise
 
-async def upload_and_ingest_document(
+
+@celery_app.task
+def ingest_document_task(document_id: str, storage_key: str) -> None:
+    """Runs in the Celery worker, which knows no async."""
+
+    async def run() -> None:
+        async with open_pool() as pool, pool.acquire() as conn:
+            await ingest_document(
+                conn,
+                UUID(document_id),
+                get_settings().storage_dir / storage_key,
+            )
+
+    asyncio.run(run())
+
+
+async def upload_and_queue_document(
     conn: asyncpg.Connection,
     *,
     filename: str,
     content_type: str,
     file_size: int,
     storage_key: str,
-    file_path: str | Path,
     content_hash: str,
     doc_type: str | None = None,
 ) -> asyncpg.Record:
-    """Register and process an uploaded document."""
+    """Register an uploaded document, and let the worker process it."""
 
     # 1. Register document in PostgreSQL.
     document = await register_document(
@@ -135,9 +153,19 @@ async def upload_and_ingest_document(
         doc_type=doc_type,
     )
 
-    # 2. Process the registered document.
-    return await ingest_document(
-        conn,
-        document_id=document["id"],
-        file_path=file_path,
-    )
+    # 2. Queue it. Without a queue it would stay pending, so mark it as failed:
+    #    then the same file can be uploaded again.
+    try:
+        await asyncio.to_thread(
+            ingest_document_task.delay, str(document["id"]), storage_key
+        )
+    except Exception:
+        await document_repository.update_document_status(
+            conn,
+            document["id"],
+            status="failed",
+            error_message="The queue is not reachable.",
+        )
+        raise
+
+    return document

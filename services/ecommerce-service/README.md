@@ -14,20 +14,13 @@ You need [uv](https://docs.astral.sh/uv/) and Docker. Run every command from thi
    uv sync
    ```
 
-2. Check that this folder has a `.env` file. Git does not store it, because it contains secrets, so a new copy of the project starts without one. In that case, create it with these settings:
+2. Create your settings file from the template. Git does not store `.env`, because it contains secrets:
 
    ```
-   ENVIRONMENT=development
-   DATABASE_URL=postgresql://shopease:password@127.0.0.1:5434/shopease
-   REDIS_URL=redis://127.0.0.1:6380/0
-   JWT_SECRET=
-   CORS_ORIGINS=["http://localhost:3000"]
-   COOKIE_SECURE=false
-   CURRENCY=INR
-   SHIPPING_FEE=50.00
-   MEDIA_ROOT=../../frontend/public/media
-   MEDIA_BASE_URL=http://localhost:8000/media
+   cp .env.example .env
    ```
+
+   Every setting is explained in [.env.example](.env.example). Only `JWT_SECRET` is empty and must be filled in.
 
    `MEDIA_ROOT` is where product images are saved: inside the frontend folder, ignored by Git. In `production.env` it stays `media`, the folder of the Docker volume.
 

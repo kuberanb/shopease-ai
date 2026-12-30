@@ -14,7 +14,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# The admin page of the website calls /documents from the browser.
+# The website calls /documents (admin page) and /ask (support chat) from the browser.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,

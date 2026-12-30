@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     rag_database_min_pool_size: int = Field(default=2, ge=1)
     rag_database_max_pool_size: int = Field(default=10, ge=1)
 
+    # Redis holds the Celery queue and counts the requests of each user.
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6381/0")
+    ask_limit_per_minute: int = Field(default=20, ge=1)
+    upload_limit_per_minute: int = Field(default=10, ge=1)
+
     # Websites that may call this service from a browser (JSON list in .env).
     cors_origins: list[str] = ["http://localhost:3000"]
 

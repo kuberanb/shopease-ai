@@ -19,6 +19,7 @@ from fastapi import (
 from ai_service.core.config import get_settings
 from ai_service.core.db import Connection
 from ai_service.core.dependencies import get_db
+from ai_service.core.rate_limit import limit_per_minute
 from ai_service.repositories import document_repository
 from ai_service.schemas.document import (
     DocType,
@@ -26,7 +27,7 @@ from ai_service.schemas.document import (
     DocumentResponse,
 )
 from ai_service.services.ingestion_service import (
-    upload_and_ingest_document,
+    upload_and_queue_document,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,7 +53,8 @@ MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
 
 @router.post(
     "/upload",
-    status_code=status.HTTP_201_CREATED,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[limit_per_minute("upload")],
 )
 async def upload_document(
     file: Annotated[UploadFile, File()],
@@ -117,13 +119,12 @@ async def upload_document(
                 detail=f"This file was already uploaded as document {existing['id']}.",
             )
 
-        document = await upload_and_ingest_document(
+        document = await upload_and_queue_document(
             conn,
             filename=file.filename,
             content_type=file.content_type or "application/octet-stream",
             file_size=file_size,
             storage_key=stored_filename,
-            file_path=file_path,
             content_hash=content_hash,
             doc_type=doc_type,
         )
@@ -133,7 +134,7 @@ async def upload_document(
             "filename": document["filename"],
             "doc_type": document["doc_type"],
             "status": document["status"],
-            "message": "Document uploaded and processed successfully.",
+            "message": "Document uploaded. It is processed in the background.",
         }
 
     except HTTPException:
@@ -141,11 +142,11 @@ async def upload_document(
         raise
 
     except Exception as exc:
-        logger.exception("Could not ingest %s", stored_filename)
-        # Keep the file when ingestion fails so it can be reprocessed.
+        logger.exception("Could not queue %s", stored_filename)
+        # Keep the file, because its document is still listed, as failed.
         raise HTTPException(
             status_code=500,
-            detail="Document ingestion failed.",
+            detail="The document could not be queued. Please try again later.",
         ) from exc
 
     finally:
