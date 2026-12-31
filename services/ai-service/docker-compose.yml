@@ -24,5 +24,19 @@ services:
       timeout: 5s
       retries: 30
 
+  # The Celery queue and the request limits. Port 6381, because ecommerce Redis uses 6380.
+  redis:
+    image: redis:8.10.3-alpine
+    ports:
+      - "127.0.0.1:6381:6379"
+    volumes:
+      - redis_data:/data # so waiting uploads survive a restart
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
 volumes:
   rag_postgres_data:
+  redis_data:
