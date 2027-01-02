@@ -8,6 +8,9 @@ How a question flows through this file:
 
 _run_supervisor works in the background and puts events into a queue. The route
 reads the events from that queue and sends them to the browser.
+
+For a new question, the guardrail checks the question at the same time. Nothing is
+shown or saved before its verdict. If it blocks the question, the run is cancelled.
 """
 
 import asyncio
@@ -22,10 +25,12 @@ from langgraph.types import Command
 from ai_service.agent.context import AgentContext
 from ai_service.core.db import Connection
 from ai_service.schemas.ask import AskResponse
+from ai_service.schemas.guardrail import GuardrailResult
 from ai_service.services.conversation_context_service import (
     load_chat_history,
     save_turn,
 )
+from ai_service.services.guardrail_service import check_question
 
 logger = logging.getLogger(__name__)
 
@@ -94,8 +99,26 @@ async def answer_with_supervisor(
         metadata_filter=metadata_filter,
     )
 
-    # Every question is a run of its own, so approvals can't get mixed up.
-    return _start_run(graph, state, context, run_id=uuid4())
+    # Start both at the same time. Every question is a run of its own, so approvals
+    # can't get mixed up.
+    guardrail = asyncio.create_task(check_question(question))
+    run, events = _start_run(graph, state, context, uuid4(), guardrail)
+    check = await guardrail
+
+    if check.allowed:
+        return _read_events(events)
+
+    # Safe to stop: the graph changes no data before the customer approves it.
+    run.cancel()
+
+    # Not the question itself: it can hold private data.
+    logger.warning(
+        "Blocked a question: user=%s conversation=%s reason=%s",
+        user_id,
+        conversation_id,
+        check.message,
+    )
+    return _blocked(check.message)
 
 
 async def resume_with_supervisor(
@@ -121,7 +144,9 @@ async def resume_with_supervisor(
     if not saved_run.interrupts or run_id in _running:
         raise NothingToApproveError("Nothing is waiting for your approval.")
 
-    return _start_run(graph, Command(resume=decision), context, run_id)
+    # No guardrail: the decision is one of two fixed words.
+    _, events = _start_run(graph, Command(resume=decision), context, run_id)
+    return _read_events(events)
 
 
 def _start_run(
@@ -129,8 +154,9 @@ def _start_run(
     graph_input: dict | Command,
     context: AgentContext,
     run_id: UUID,
-) -> AsyncIterator[Event]:
-    """Start the run in the background and return its events.
+    guardrail: asyncio.Task[GuardrailResult] | None = None,
+) -> tuple[asyncio.Task, asyncio.Queue[Event | None]]:
+    """Start the run in the background. Returns its task and the queue of its events.
 
     In the background, it also finishes when the customer closes the page.
     Otherwise an approved cancellation might never reach the store.
@@ -140,14 +166,16 @@ def _start_run(
 
     async def run() -> None:
         try:
-            await _run_supervisor(graph, graph_input, context, run_id, events)
+            await _run_supervisor(
+                graph, graph_input, context, run_id, guardrail, events
+            )
         finally:
             del _running[run_id]
             events.put_nowait(None)
 
     _running[run_id] = asyncio.create_task(run())
 
-    return _read_events(events)
+    return _running[run_id], events
 
 
 async def _read_events(events: asyncio.Queue[Event | None]) -> AsyncIterator[Event]:
@@ -157,11 +185,18 @@ async def _read_events(events: asyncio.Queue[Event | None]) -> AsyncIterator[Eve
         yield event
 
 
+async def _blocked(message: str) -> AsyncIterator[Event]:
+    """The only event of a blocked question."""
+
+    yield "blocked", {"message": message}
+
+
 async def _run_supervisor(
     graph,
     graph_input: dict | Command,
     context: AgentContext,
     run_id: UUID,
+    guardrail: asyncio.Task[GuardrailResult] | None,
     events: asyncio.Queue[Event | None],
 ) -> None:
     """Run the graph, and put everything the customer should see into events."""
@@ -170,18 +205,25 @@ async def _run_supervisor(
     waits_for_approval = False
 
     try:
-        # 1. Run the graph, and show its progress.
         async for namespace, mode, data in graph.astream(
             graph_input,
             config=config,
             context=context,
             stream_mode=["updates", "messages"],
             subgraphs=True,  # also show what the order agent does
+            # A new question can be cancelled, so it saves its state only at the end.
+            # Otherwise LangGraph saves a row too late for the delete below. An
+            # approved action saves every step.
+            durability="async" if isinstance(graph_input, Command) else "exit",
         ):
             for event in _progress_events(namespace, mode, data):
                 events.put_nowait(event)
 
-        # 2. The graph stopped: it paused for an approval, or the answer is ready.
+        # The graph can be faster than the guardrail. Save nothing before its verdict.
+        if guardrail and not (await guardrail).allowed:
+            return
+
+        # The graph stopped: it paused for an approval, or the answer is ready.
         saved_run = await graph.aget_state(config)
 
         if saved_run.interrupts:
@@ -198,7 +240,7 @@ async def _run_supervisor(
             events.put_nowait(("done", response))
 
     except Exception:
-        # The stream has started, so it's too late for an error status code.
+        # Too late for an error status code: the stream has usually started.
         logger.exception("The supervisor run failed.")
         events.put_nowait(("error", {"message": ERROR_TEXT}))
 

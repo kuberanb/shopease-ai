@@ -42,7 +42,7 @@ export function useSupportChat() {
         } else if (name === "done") {
           showAnswer(data.answer);
         } else {
-          showAnswer(data.message); // approval_required or error
+          showAnswer(data.message); // approval_required, blocked or error
           if (name === "approval_required") setRunId(data.run_id);
         }
       },

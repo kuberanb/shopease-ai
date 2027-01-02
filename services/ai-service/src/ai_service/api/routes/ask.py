@@ -42,7 +42,7 @@ async def ask_question(
     token: BearerToken,
     app_request: Request,
 ) -> EventSourceResponse:
-    """Stream the answer: step, token, approval_required, done and error events."""
+    """Stream the answer: step, token, approval_required, blocked, done and error events."""
 
     assert token is not None  # CurrentCustomer already refused a missing token
 
